@@ -1,4 +1,5 @@
-import { getCurrentUser } from "@/lib/supabase/server";
+import { getCurrentUser, getUserDb } from "@/lib/supabase/server";
+import { searchKnowledgeBase } from "@/lib/knowledge";
 import { parseTriageRequest, type TriageResponse } from "@/lib/emailTriageCore";
 import { runTriage } from "@/lib/emailTriage";
 
@@ -28,8 +29,13 @@ export async function POST(req: Request) {
   const modelId = process.env.OPENROUTER_MODEL;
   if (!apiKey || !modelId) return reply({ ok: false, message: CONFIG_MESSAGE }, 503);
 
+  // Baza wiedzy klientem zalogowanej osoby (jej sesja z ciasteczek) – RLS i match_chunks
+  // zwracają tylko jej dokumenty. Ta sama funkcja co narzędzie searchKnowledge w czacie.
+  const db = await getUserDb();
   // req.signal: gdy użytkownik zamknie stronę, wywołania modelu są przerywane.
   // Wynik to wyłącznie tekst do przeczytania – endpoint niczego nie wysyła.
-  const karty = await runTriage(request.emails, { apiKey, modelId }, req.signal);
+  const karty = await runTriage(request.emails, { apiKey, modelId }, req.signal, {
+    search: (query, signal) => searchKnowledgeBase(db, query, signal),
+  });
   return reply({ ok: true, karty });
 }

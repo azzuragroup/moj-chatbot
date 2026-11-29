@@ -223,10 +223,54 @@ export async function importDocument(
   };
 }
 
+export type KnowledgeFragment = { tytul: string; tresc: string; podobienstwo: number };
+
+export type KnowledgeSearch =
+  | { ok: true; fragmenty: KnowledgeFragment[]; uwaga?: string }
+  | { ok: false; blad: string };
+
 /**
- * Narzędzie agenta: wyszukiwanie w bazie wiedzy zalogowanej osoby. Pytanie → embedding (ten sam
- * model co przy imporcie) → funkcja match_chunks w Supabase (jej sesją, więc tylko jej fragmenty)
- * → 3 najlepiej pasujące fragmenty. Tworzone osobno dla każdego zapytania czatu, po sprawdzeniu sesji.
+ * Wyszukiwanie w bazie wiedzy zalogowanej osoby – jedno miejsce dla narzędzia searchKnowledge
+ * (czat) i dla sortowania maili. Pytanie → embedding (ten sam model co przy imporcie) → funkcja
+ * match_chunks w Supabase (sesją tej osoby, więc tylko jej fragmenty) → do 3 fragmentów
+ * powyżej progu podobieństwa.
+ */
+export async function searchKnowledgeBase(
+  db: UserDb | null,
+  pytanie: string,
+  abortSignal?: AbortSignal,
+): Promise<KnowledgeSearch> {
+  const model = getEmbeddingModel();
+  if (!db || !model) return { ok: false, blad: "Baza wiedzy jest niedostępna – brak konfiguracji na serwerze." };
+
+  let embedding: number[];
+  try {
+    ({ embedding } = await embed({ model, value: pytanie, maxRetries: 1, abortSignal }));
+  } catch (err) {
+    console.error("[baza wiedzy] embedding pytania nie powiódł się", (err as { statusCode?: number })?.statusCode ?? "");
+    return { ok: false, blad: "Nie udało się przeszukać bazy wiedzy (model embeddingów nie odpowiada)." };
+  }
+
+  const { data, error } = await db.rpc("match_chunks", { query_embedding: embedding, match_count: SEARCH_RESULTS });
+  if (error) {
+    console.error("[baza wiedzy] match_chunks nie powiodło się", error.code, error.message);
+    return { ok: false, blad: "Nie udało się przeszukać bazy wiedzy (błąd bazy danych)." };
+  }
+  const rows = (data ?? []) as { title: string; content: string; similarity: number | null }[];
+  const fragmenty = toSearchResults(rows);
+  if (fragmenty.length) return { ok: true, fragmenty };
+  return {
+    ok: true,
+    fragmenty,
+    uwaga: rows.length
+      ? `Żaden fragment nie przekroczył progu podobieństwa ${Math.round(MIN_SIMILARITY * 100)}% – w bazie wiedzy nie ma odpowiedzi na to pytanie.`
+      : "Twoja baza wiedzy jest pusta albo nie ma w niej fragmentów z embeddingami.",
+  };
+}
+
+/**
+ * Narzędzie agenta: wyszukiwanie w bazie wiedzy zalogowanej osoby (searchKnowledgeBase).
+ * Tworzone osobno dla każdego zapytania czatu, po sprawdzeniu sesji.
  */
 export const createSearchKnowledgeTool = (db: UserDb | null) => tool({
   description:
@@ -245,31 +289,10 @@ export const createSearchKnowledgeTool = (db: UserDb | null) => tool({
   }),
   execute: async ({ pytanie }, { abortSignal }) => {
     const pobrano = new Date().toISOString();
-    const model = getEmbeddingModel();
-    if (!db || !model) return { blad: "Baza wiedzy jest niedostępna – brak konfiguracji na serwerze.", pobrano };
-
-    let embedding: number[];
-    try {
-      ({ embedding } = await embed({ model, value: pytanie, maxRetries: 1, abortSignal }));
-    } catch (err) {
-      console.error("[baza wiedzy] embedding pytania nie powiódł się", (err as { statusCode?: number })?.statusCode ?? "");
-      return { blad: "Nie udało się przeszukać bazy wiedzy (model embeddingów nie odpowiada).", pobrano };
-    }
-
-    const { data, error } = await db.rpc("match_chunks", { query_embedding: embedding, match_count: SEARCH_RESULTS });
-    if (error) {
-      console.error("[baza wiedzy] match_chunks nie powiodło się", error.code, error.message);
-      return { blad: "Nie udało się przeszukać bazy wiedzy (błąd bazy danych).", pobrano };
-    }
-    const rows = (data ?? []) as { title: string; content: string; similarity: number | null }[];
-    const fragmenty = toSearchResults(rows);
-    if (fragmenty.length) return { fragmenty, pobrano };
-    return {
-      fragmenty,
-      uwaga: rows.length
-        ? `Żaden fragment nie przekroczył progu podobieństwa ${Math.round(MIN_SIMILARITY * 100)}% – w bazie wiedzy nie ma odpowiedzi na to pytanie.`
-        : "Twoja baza wiedzy jest pusta albo nie ma w niej fragmentów z embeddingami.",
-      pobrano,
-    };
+    const result = await searchKnowledgeBase(db, pytanie, abortSignal);
+    if (!result.ok) return { blad: result.blad, pobrano };
+    return result.uwaga
+      ? { fragmenty: result.fragmenty, uwaga: result.uwaga, pobrano }
+      : { fragmenty: result.fragmenty, pobrano };
   },
 });

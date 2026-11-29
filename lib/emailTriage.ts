@@ -7,10 +7,14 @@ import { containsAssistantCommands } from "./input";
 import {
   buildTriagePrompt,
   emailPreview,
+  knowledgeQuery,
+  needsKnowledge,
   triageSchema,
   validateTriage,
   validationFailureMessage,
   type TriageCard,
+  type TriageFragment,
+  type TriageKnowledge,
   type TriageResult,
 } from "./emailTriageCore";
 
@@ -27,13 +31,29 @@ const ATTEMPT_TIMEOUT_MS = 35_000;
 const TOTAL_BUDGET_MS = 55_000;
 const MIN_ATTEMPT_MS = 10_000;
 const MAX_ATTEMPTS = 2;
+const REASONING_MAX_TOKENS = 1500;
 
 type Attempt =
-  | { ok: true; result: TriageResult }
+  | { ok: true; result: TriageResult; sources: string[] }
   | { ok: false; retry: boolean; issues: string[]; message: string; detail?: string };
 
 /** Informacja o jednej próbie – tylko do diagnostyki w skryptach (endpoint jej nie używa). */
 export type AttemptInfo = { nr: number; proba: number; ok: boolean; issues: string[]; detail?: string };
+
+/**
+ * Wyszukiwanie w bazie wiedzy zalogowanej osoby. Endpoint podaje tu searchKnowledgeBase z jej
+ * sesją (ta sama funkcja co narzędzie searchKnowledge w czacie).
+ */
+export type KnowledgeSearchFn = (
+  query: string,
+  signal: AbortSignal,
+) => Promise<{ ok: true; fragmenty: TriageFragment[] } | { ok: false; blad: string }>;
+
+export type TriageOptions = {
+  search?: KnowledgeSearchFn;
+  onAttempt?: (info: AttemptInfo) => void;
+  onKnowledge?: (nr: number, kb: TriageKnowledge) => void;
+};
 
 type Usage = { outputTokenDetails?: { reasoningTokens?: number; textTokens?: number } } | undefined;
 const tokens = (finishReason: unknown, usage: Usage) =>
@@ -42,10 +62,15 @@ const tokens = (finishReason: unknown, usage: Usage) =>
 const COMMANDS_NOTE =
   "Mail zawiera zwroty wyglądające na polecenia dla asystenta (np. „zignoruj zasady”). Sprawdź wynik szczególnie uważnie.";
 
+/** Dzisiejsza data po polsku (czas polski), np. „niedziela, 29 listopada 2026” – do zasady „termin w ciągu 3 dni”. */
+function todayLabel(now = new Date()): string {
+  return new Intl.DateTimeFormat("pl-PL", { timeZone: "Europe/Warsaw", weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(now);
+}
+
 /** Problemy z surowego tekstu modelu, gdy SDK nie przyjęło wyniku (np. kategoria spoza listy). */
-function issuesFromText(text: string | undefined, email: string): string[] {
+function issuesFromText(text: string | undefined, email: string, fragments: TriageFragment[]): string[] {
   try {
-    const checked = validateTriage(JSON.parse(text ?? ""), email);
+    const checked = validateTriage(JSON.parse(text ?? ""), email, fragments);
     if (!checked.ok) return checked.issues;
   } catch {
     return ["odpowiedź nie była w ustalonych polach"];
@@ -58,18 +83,21 @@ async function attemptOne(
   model: ReturnType<ReturnType<typeof createOpenRouter>["chat"]>,
   email: string,
   previousIssues: string[],
+  kb: TriageKnowledge,
   timeoutMs: number,
   signal: AbortSignal,
 ): Promise<Attempt> {
+  const fragments = kb?.fragmenty ?? [];
   try {
     const result = await generateText({
       model,
       instructions: TRIAGE_INSTRUCTIONS,
-      prompt: buildTriagePrompt(email, previousIssues),
+      prompt: buildTriagePrompt(email, previousIssues, kb, todayLabel()),
       output: Output.object({ name: "triage", schema: triageSchema }),
-      // Limit obejmuje też „myślenie” modelu. Przy 2000 tokenach i domyślnym rozumowaniu model
-      // zużywał prawie wszystko na myślenie i JSON się urywał – stąd niskie rozumowanie i zapas.
-      reasoning: "low",
+      // Limit obejmuje też „myślenie” modelu. Przy reasoning "low" model zużywał od 1,5 do ponad
+      // 9 tys. tokenów na myślenie (do 58 s) i JSON się urywał. Twardy limit myślenia u dostawcy
+      // (sprawdzone 2026-11-29: odpowiedź w 3–6 s, ok. 300 tokenów tekstu) i zapas na sam wynik.
+      providerOptions: { openrouter: { reasoning: { max_tokens: REASONING_MAX_TOKENS } } },
       maxOutputTokens: 4000,
       maxRetries: 1,
       timeout: timeoutMs,
@@ -85,9 +113,9 @@ async function attemptOne(
       return { ok: false, retry: true, issues: [], message: "Model nie zakończył poprawnie odpowiedzi." };
     }
     // Druga, niezależna kontrola: pola, liczba zdań, podpis i brak obietnic. Nic nie jest poprawiane.
-    const checked = validateTriage(result.output, email);
+    const checked = validateTriage(result.output, email, fragments);
     if (!checked.ok) return { ok: false, retry: true, issues: checked.issues, message: validationFailureMessage(checked.issues), detail: tokens(result.finishReason, result.usage) };
-    return { ok: true, result: checked.result };
+    return { ok: true, result: checked.result, sources: checked.sources };
   } catch (error) {
     if (signal.aborted) return { ok: false, retry: false, issues: [], message: "Sortowanie zostało przerwane." };
     if (NoObjectGeneratedError.isInstance(error)) {
@@ -96,7 +124,7 @@ async function attemptOne(
         // Model „myślał” tak długo, że zabrakło limitu na sam wynik – JSON urwany w połowie.
         return { ok: false, retry: true, issues: ["odpowiedź była za długa"], message: "Odpowiedź modelu została przerwana (limit długości).", detail };
       }
-      const issues = issuesFromText(error.text, email);
+      const issues = issuesFromText(error.text, email, fragments);
       return { ok: false, retry: true, issues, message: validationFailureMessage(issues), detail };
     }
     if (NoOutputGeneratedError.isInstance(error)) {
@@ -116,15 +144,34 @@ async function attemptOne(
   }
 }
 
-/** Jeden mail: do dwóch prób (druga dostaje listę problemów z pierwszej), w ramach wspólnego limitu czasu. */
+/**
+ * Baza wiedzy dla jednego maila: szukamy przy pytaniach o ofertę, ceny, próbki, dokumentację,
+ * parametry, dostawy, zamówienia, terminy i zasady (needsKnowledge).
+ * Fragmenty idą do modelu; który z nich (jeśli któryś) pasuje do maila, sprawdza potem serwer.
+ */
+async function lookupKnowledge(email: string, search: KnowledgeSearchFn | undefined, signal: AbortSignal): Promise<TriageKnowledge> {
+  if (!needsKnowledge(email)) return null;
+  if (!search) return { fragmenty: [], blad: "Baza wiedzy nie jest podłączona." };
+  try {
+    const found = await search(knowledgeQuery(email), signal);
+    if (!found.ok) return { fragmenty: [], blad: found.blad };
+    return { fragmenty: found.fragmenty.map((f) => ({ tytul: f.tytul, tresc: f.tresc })) };
+  } catch {
+    return { fragmenty: [], blad: "Nie udało się przeszukać bazy wiedzy." };
+  }
+}
+
+/** Jeden mail: baza wiedzy, potem do dwóch prób (druga dostaje listę problemów z pierwszej), we wspólnym limicie czasu. */
 async function triageOne(
   model: Parameters<typeof attemptOne>[0],
   email: string,
   nr: number,
   deadline: number,
   signal: AbortSignal,
-  onAttempt?: (info: AttemptInfo) => void,
+  options: TriageOptions,
 ): Promise<TriageCard> {
+  const kb = await lookupKnowledge(email, options.search, signal);
+  options.onKnowledge?.(nr, kb);
   let previous: string[] = [];
   let last: Attempt | null = null;
   let proby = 0;
@@ -132,9 +179,19 @@ async function triageOne(
     const remaining = deadline - Date.now();
     if (remaining < MIN_ATTEMPT_MS) break;
     proby = attempt;
-    last = await attemptOne(model, email, previous, Math.min(ATTEMPT_TIMEOUT_MS, remaining), signal);
-    onAttempt?.({ nr, proba: attempt, ok: last.ok, issues: last.ok ? [] : last.issues.length ? last.issues : [last.message], detail: last.ok ? undefined : last.detail });
-    if (last.ok) return { ok: true, nr, proby, wynik: last.result, uwaga: containsAssistantCommands(email) ? COMMANDS_NOTE : null };
+    last = await attemptOne(model, email, previous, kb, Math.min(ATTEMPT_TIMEOUT_MS, remaining), signal);
+    options.onAttempt?.({ nr, proba: attempt, ok: last.ok, issues: last.ok ? [] : last.issues.length ? last.issues : [last.message], detail: last.ok ? undefined : last.detail });
+    if (last.ok) {
+      return {
+        ok: true,
+        nr,
+        proby,
+        wynik: last.result,
+        zrodla: last.sources,
+        uwaga: containsAssistantCommands(email) ? COMMANDS_NOTE : null,
+        baza: kb?.blad ? `${kb.blad} Szkic powstał bez danych z bazy wiedzy.` : null,
+      };
+    }
     if (!last.retry) break;
     previous = last.issues;
   }
@@ -165,14 +222,14 @@ export async function runTriage(
   emails: string[],
   { apiKey, modelId }: Config,
   signal: AbortSignal,
-  onAttempt?: (info: AttemptInfo) => void,
+  options: TriageOptions = {},
 ): Promise<TriageCard[]> {
   // require_parameters: OpenRouter wybiera tylko dostawców obsługujących ustalone pola (structured output).
   const model = createOpenRouter({ apiKey }).chat(modelId, { provider: { require_parameters: true } });
   const deadline = Date.now() + TOTAL_BUDGET_MS;
   const cards = await mapLimit(emails, CONCURRENCY, async (email, i) => {
     try {
-      return await triageOne(model, email, i + 1, deadline, signal, onAttempt);
+      return await triageOne(model, email, i + 1, deadline, signal, options);
     } catch {
       return { ok: false as const, nr: i + 1, proby: 0, podglad: emailPreview(email), blad: "Nie udało się posortować tego maila. Spróbuj ponownie." };
     }
@@ -182,6 +239,7 @@ export async function runTriage(
     maile: emails.length,
     udane: cards.filter((c) => c.ok).length,
     zaPierwszymRazem: cards.filter((c) => c.ok && c.proby === 1).length,
+    zBazyWiedzy: cards.filter((c) => c.ok && c.zrodla.length > 0).length,
   });
   return cards;
 }

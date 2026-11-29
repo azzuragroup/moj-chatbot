@@ -4,7 +4,10 @@ import { useMemo, useState } from "react";
 import AppHeader from "./AppHeader";
 import {
   MAX_EMAILS,
+  prioritySummary,
+  sortCards,
   splitEmails,
+  splitMarkers,
   type TriageCard,
   type TriageResponse,
   type TriageResult,
@@ -72,7 +75,23 @@ function ResultCard({ card }: { card: TriageCard }) {
       <p className="triage-label">
         <strong>Szkic odpowiedzi:</strong>
       </p>
-      <div className="triage-draft">{wynik.szkic}</div>
+      <div className="triage-draft">
+        {splitMarkers(wynik.szkic).map((part, i) =>
+          part.marker ? (
+            <mark key={i} className="triage-marker">
+              {part.text}
+            </mark>
+          ) : (
+            part.text
+          ),
+        )}
+      </div>
+      {card.zrodla.map((title) => (
+        <p key={title} className="triage-source">
+          📎 Źródło: {title}
+        </p>
+      ))}
+      {card.baza && <p className="warning">⚠️ {card.baza}</p>}
       <div className="triage-actions">
         <CopyDraft text={wynik.szkic} />
         <span className="triage-hint">To szkic – przeczytaj i popraw przed wysłaniem ze swojej poczty.</span>
@@ -121,7 +140,8 @@ export default function EmailTriage() {
     }
   }
 
-  const done = cards?.filter((c) => c.ok).length ?? 0;
+  const sorted = useMemo(() => (cards ? sortCards(cards) : null), [cards]);
+  const summary = cards ? prioritySummary(cards) : null;
 
   return (
     <main className="page">
@@ -165,12 +185,16 @@ export default function EmailTriage() {
             {error}
           </p>
         )}
-        {cards && (
+        {sorted && summary && (
           <>
-            <p className="triage-summary">
-              Posortowano {done} z {cards.length} {cards.length === 1 ? "maila" : "maili"}.
-            </p>
-            {cards.map((card) => (
+            <div className="triage-summary" aria-label="Podsumowanie priorytetów">
+              <span className="badge triage-priority-high">Wysoki: {summary.wysoki}</span>
+              <span className="badge triage-priority-medium">Średni: {summary.średni}</span>
+              <span className="badge triage-priority-low">Niski: {summary.niski}</span>
+              {summary.nieudane > 0 && <span className="badge triage-failed">Nieudane: {summary.nieudane}</span>}
+              <span className="triage-hint">Karty od najwyższego priorytetu.</span>
+            </div>
+            {sorted.map((card) => (
               <ResultCard key={card.nr} card={card} />
             ))}
           </>
