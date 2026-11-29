@@ -1695,3 +1695,146 @@ a.badge:hover {
   font-weight: 700;
   line-height: 1;
 }
+
+/* ===== Sortowanie maili (/email-triage) ===== */
+:root {
+  --priority-high-bg: #fde8e7;
+  --priority-high-text: #8c1d13;
+  --priority-medium-bg: #fff1d6;
+  --priority-medium-text: #7a4a00;
+  --priority-low-bg: #e6f4ea;
+  --priority-low-text: #1e5b32;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --priority-high-bg: #4a1714;
+    --priority-high-text: #ffb4ab;
+    --priority-medium-bg: #4a3410;
+    --priority-medium-text: #ffd48a;
+    --priority-low-bg: #183a24;
+    --priority-low-text: #a6e3b8;
+  }
+}
+
+:root[data-theme="dark"] {
+  --priority-high-bg: #4a1714;
+  --priority-high-text: #ffb4ab;
+  --priority-medium-bg: #4a3410;
+  --priority-medium-text: #ffd48a;
+  --priority-low-bg: #183a24;
+  --priority-low-text: #a6e3b8;
+}
+
+.triage-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+}
+
+.triage-form textarea {
+  min-height: 280px;
+  resize: vertical;
+}
+
+.triage-form-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.triage-hint {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.triage-results {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin-top: 16px;
+}
+
+.triage-status,
+.triage-summary {
+  margin: 0;
+  color: var(--muted);
+}
+
+.triage-card {
+  padding: 18px;
+}
+
+.triage-card p {
+  margin: 0 0 8px;
+}
+
+.triage-nr {
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--kicker);
+}
+
+.triage-subject {
+  margin: 0 0 2px;
+  font-size: 18px;
+  overflow-wrap: anywhere;
+}
+
+.triage-from {
+  color: var(--muted);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.triage-priority-high {
+  background: var(--priority-high-bg);
+  color: var(--priority-high-text);
+}
+
+.triage-priority-medium {
+  background: var(--priority-medium-bg);
+  color: var(--priority-medium-text);
+}
+
+.triage-priority-low {
+  background: var(--priority-low-bg);
+  color: var(--priority-low-text);
+}
+
+.triage-draft {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: var(--assistant-bg);
+  color: var(--text);
+  padding: 14px;
+  border-radius: var(--radius-sm);
+}
+
+.triage-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.triage-card-error {
+  border-color: var(--danger);
+}
+
+.triage-preview {
+  color: var(--muted);
+  font-size: 14px;
+  font-style: italic;
+  overflow-wrap: anywhere;
+}
+
+.triage-error {
+  margin: 0;
+}
