@@ -434,3 +434,67 @@ test("zapisany wynik odczytany tak samo; zły wiersz nie psuje strony", () => {
   const odd = parseStoredResult(JSON.stringify({ ...result, sekcje: [{ tytul: "A", tekst: "ok" }, { zle: 1 }] }));
   assert.deepEqual(odd.sekcje, [{ tytul: "A", tekst: "ok" }]);
 });
+
+// ---------- Porównanie: kontekst wyszukiwania i drugie, celowane przejście ----------
+import { officialDomainFor, searchContext } from "../lib/missionsCore.ts";
+
+const deski = {
+  firma1: "Wood of Fire",
+  firma2: "Degmeda",
+  firma3: "BURNS",
+  kryteria: "gatunki drewna, kolory i wykończenia, cena za m², gwarancja, akcesoria i narożniki",
+  dlaKogo: "dla inwestora szukającego desek opalanych na elewację",
+};
+
+test("wyszukiwanie z kontekstem: nazwa firmy + słowa z „Dla kogo” i kryteriów", () => {
+  assert.equal(searchContext(deski), "inwestora szukającego desek opalanych");
+  assert.equal(searchContext({ dlaKogo: "", kryteria: "gatunki drewna, cena" }), "gatunki drewna");
+  const q = por.zbieranie.zapytania(deski);
+  assert.ok(q[0].polecenie.includes("„Wood of Fire inwestora szukającego desek opalanych”"), q[0].polecenie);
+});
+
+test("oficjalna domena: cała nazwa (woodoffire.pl), bez fałszywych trafień (dragonwood.pl)", () => {
+  assert.equal(isOfficialDomain("woodoffire.pl", "Wood of Fire"), true);
+  assert.equal(isOfficialDomain("dragonwood.pl", "Wood of Fire"), false);
+  assert.equal(isOfficialDomain("firewood.com", "Wood of Fire"), false);
+  assert.equal(isOfficialDomain("burns.pl", "BURNS"), true);
+  assert.equal(isOfficialDomain("degmeda.pl", "Degmeda"), true);
+  assert.equal(isOfficialDomain("google.com", "Google Workspace Business Starter"), true);
+  assert.equal(isOfficialDomain("workspace.google.com", "Google Workspace Business Starter"), true);
+  const sources = [
+    { url: "https://vertexaisearch.cloud.google.com/grounding-api-redirect/a", tytul: "burns.pl" },
+    { url: "https://vertexaisearch.cloud.google.com/grounding-api-redirect/b", tytul: "burns.pl" },
+    { url: "https://sklep.pl/x", tytul: "sklep.pl" },
+  ];
+  assert.equal(officialDomainFor("BURNS", sources), "burns.pl");
+  assert.equal(officialDomainFor("Degmeda", sources), null);
+});
+
+test("drugie przejście: jedno zapytanie site:domena na firmę, tylko brakujące kryteria", () => {
+  const row = (k, a, b, c) => ({ kryterium: k, firma1: a, firma2: b, firma3: c });
+  const r = {
+    wiersze: [
+      row("gatunki drewna", c("modrzew, świerk", [1]), c("świerk", [2]), c("brak danych")),
+      row("kolory i wykończenia", c("brak danych"), c("czarny", [2]), c("brak danych")),
+      row("cena za m²", c("brak danych"), c("brak danych"), c("brak danych")),
+      row("gwarancja", c("10 lat", [1]), c("5 lat", [2]), c("brak danych")),
+      row("akcesoria i narożniki", c("narożniki", [1]), c("tak", [2]), c("brak danych")),
+    ],
+    rekomendacja: "Wood of Fire",
+    warunek: "gwarancji",
+    uzasadnienie: "Dla inwestora Wood of Fire ma najdłuższą gwarancję.",
+  };
+  const gaps = por.uzupelnij(r, deski, ["woodoffire.pl", null, "burns.pl"]);
+  assert.deepEqual(gaps.map((g) => g.etykieta), ["Wood of Fire", "Degmeda", "BURNS"], "jedno zapytanie na firmę z lukami");
+  // Wariant sprawdzony diagnostyką: nazwa + kontekst + brakujące kryteria + „oficjalna strona” + domena (bez „site:”).
+  assert.ok(
+    gaps[0].polecenie.includes("Zapytanie: Wood of Fire inwestora szukającego desek opalanych kolory i wykończenia cena za m² oficjalna strona woodoffire.pl"),
+    gaps[0].polecenie,
+  );
+  assert.ok(gaps[1].polecenie.endsWith("Zapytanie: Degmeda inwestora szukającego desek opalanych cena za m² oficjalna strona"), "bez znanej domeny – sam kontekst");
+  assert.ok(gaps[2].polecenie.includes("Brakujące kryteria: gatunki drewna, kolory i wykończenia, cena za m², gwarancja, akcesoria i narożniki"));
+  assert.ok(gaps.every((g) => !g.polecenie.includes("site:")));
+  assert.match(gaps[0].instrukcja, /ZAWSZE wykonaj jedno wyszukiwanie/);
+  const full = { ...r, wiersze: r.wiersze.map((w) => ({ ...w, firma1: c("x", [1]), firma2: c("z", [1]), firma3: c("y", [1]) })) };
+  assert.deepEqual(por.uzupelnij(full, deski, ["woodoffire.pl", null, "burns.pl"]), [], "bez luk – bez dodatkowych wyszukiwań");
+});

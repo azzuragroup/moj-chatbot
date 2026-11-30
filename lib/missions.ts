@@ -5,11 +5,13 @@ import { webSearchTool } from "./model";
 import { MAX_STEPS, isLastStep } from "./steps";
 import { classifyProviderError } from "./analysis";
 import {
+  NO_DATA,
   NO_SOURCES_MESSAGE,
   NO_SOURCES_REPORT,
   citeNotes,
   collectSources,
   notesBlock,
+  officialDomainFor,
   type Mission,
   type GatherQuery,
   type MissionResponse,
@@ -250,8 +252,8 @@ async function runTwoStep(
 ): Promise<Outcome> {
   const { instrukcja, zapytania } = mission.zbieranie!;
   const queries = zapytania(pola);
-  // Zapas na krok 2 (ułożenie wyniku w pola trwa ok. 5–10 s).
-  const gatherDeadline = deadline - 12_000;
+  // Zapas na ułożenie wyniku w pola (ok. 5–10 s), a przy misjach z uzupełnianiem – także na drugie przejście.
+  const gatherDeadline = deadline - (mission.uzupelnij ? 25_000 : 12_000);
 
   /**
    * Zbieranie dla jednej pozycji z własnymi powtórkami: gdy dostawca przerwie zapytanie albo model nie
@@ -263,7 +265,7 @@ async function runTwoStep(
     for (let attempt = 1; attempt <= 3; attempt++) {
       const left = gatherDeadline - Date.now();
       if (left < 8_000) break;
-      last = await gatherOne(instrukcja, q, apiKey, modelId, tools, Math.min(35_000, left), signal, search);
+      last = await gatherOne(q.instrukcja ?? instrukcja, q, apiKey, modelId, tools, Math.min(35_000, left), signal, search);
       if (last.stron > 0) break;
     }
     return last;
@@ -277,55 +279,105 @@ async function runTwoStep(
   }
 
   // Numery źródeł w notatkach (wspólna numeracja, bez powtórzeń stron) – te same co na liście pod wynikiem.
-  const { notes: cited, zrodla } = citeNotes(gathered, 15, mission.rodzajZrodla);
+  const first = citeNotes(gathered, 15, mission.rodzajZrodla);
   const bezZrodel = gathered.map((g, i) => (g.stron ? -1 : i)).filter((i) => i >= 0);
   console.info("[misja]", { misja: mission.id, krok: 1, zrodla: gathered.map((g) => g.stron) });
-  if (zrodla.length === 0) {
+  if (first.zrodla.length === 0) {
     return {
       status: 200,
       body: { ok: true, wykonano: new Date().toISOString(), misja: mission.id, sekcje: [{ tytul: "Wynik", tekst: NO_SOURCES_REPORT }], zrodla: [], bezZrodel: NO_SOURCES_MESSAGE },
     };
   }
 
-  const notes = notesBlock(cited.map((c, i) => ({ ...c, notatki: c.notatki.slice(0, 5000), zrodla: gathered[i].stron ? c.zrodla : 0 })), zrodla);
-  let issues: string[] = [];
-  for (let attempt = 1; attempt <= 2; attempt++) {
-    const remaining = deadline - Date.now();
-    if (remaining < 8_000) break;
-    const retry = issues.length
-      ? `\n\nPoprzednia wersja nie przeszła kontroli: ${issues.join("; ")}. Przygotuj wynik jeszcze raz i popraw te miejsca.`
-      : "";
-    try {
-      const result = await generateText({
-        model,
-        instructions: mission.instrukcja,
-        prompt: `${mission.polecenie(pola)}\n\n${notes}${retry}`,
-        output: Output.object({ name: mission.id, schema: mission.schemat }),
-        providerOptions: { openrouter: { reasoning: { max_tokens: REASONING_MAX_TOKENS } } },
-        // Pierwsza próba w pełni powtarzalna; poprawka po kontroli z innym seed – inaczej model
-        // przy tych samych danych oddałby prawie ten sam błędny wynik.
-        ...REPEATABLE,
-        seed: REPEATABLE.seed + attempt - 1,
-        maxOutputTokens: 6000,
-        maxRetries: 1,
-        timeout: { totalMs: remaining },
-        abortSignal: signal,
-      });
-      const parsed = mission.schemat.safeParse(result.output);
-      if (!parsed.success) {
+  const toNotes = (all: Gathered[], cited: ReturnType<typeof citeNotes>) =>
+    notesBlock(cited.notes.map((c, i) => ({ ...c, notatki: c.notatki.slice(0, 5000), zrodla: all[i].stron ? c.zrodla : 0 })), cited.zrodla);
+
+  // Krok 2: ułożenie notatek w ustalone pola (temperatura 0, stały seed), kontrola na serwerze.
+  const structure = async (notes: string, zrodel: number, bezZrodel: number[]): Promise<{ data: unknown } | { outcome: Outcome }> => {
+    let issues: string[] = [];
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      const remaining = deadline - Date.now();
+      if (remaining < 8_000) break;
+      const retry = issues.length
+        ? `\n\nPoprzednia wersja nie przeszła kontroli: ${issues.join("; ")}. Przygotuj wynik jeszcze raz i popraw te miejsca.`
+        : "";
+      try {
+        const result = await generateText({
+          model,
+          instructions: mission.instrukcja,
+          prompt: `${mission.polecenie(pola)}\n\n${notes}${retry}`,
+          output: Output.object({ name: mission.id, schema: mission.schemat }),
+          providerOptions: { openrouter: { reasoning: { max_tokens: REASONING_MAX_TOKENS } } },
+          // Pierwsza próba w pełni powtarzalna; poprawka po kontroli z innym seed – inaczej model
+          // przy tych samych danych oddałby prawie ten sam błędny wynik.
+          ...REPEATABLE,
+          seed: REPEATABLE.seed + attempt - 1,
+          maxOutputTokens: 6000,
+          maxRetries: 1,
+          timeout: { totalMs: remaining },
+          abortSignal: signal,
+        });
+        const parsed = mission.schemat.safeParse(result.output);
+        if (!parsed.success) {
+          issues = ["wynik nie miał ustalonych pól"];
+          continue;
+        }
+        issues = mission.sprawdz(parsed.data, pola, { bezZrodel, zrodel });
+        if (!issues.length) return { data: parsed.data };
+      } catch (error) {
+        const outcome = errorOutcome(error, signal);
+        if (outcome) return { outcome };
         issues = ["wynik nie miał ustalonych pól"];
-        continue;
       }
-      issues = mission.sprawdz(parsed.data, pola, { bezZrodel, zrodel: zrodla.length });
-      if (issues.length) continue;
-      console.info("[misja]", { misja: mission.id, krok: 2, proba: attempt, zrodla: zrodla.length });
-      return { status: 200, body: { ok: true, wykonano: new Date().toISOString(), misja: mission.id, sekcje: mission.sekcje(parsed.data, pola), zrodla, bezZrodel: null } };
-    } catch (error) {
-      const outcome = errorOutcome(error, signal);
-      if (outcome) return outcome;
-      issues = ["wynik nie miał ustalonych pól"];
+    }
+    console.info("[misja]", { misja: mission.id, nieudana: true, problemy: issues.length });
+    return {
+      outcome: fail(502, `Agent nie przygotował poprawnego wyniku misji${issues.length ? ` (${issues.join("; ")})` : ""}. Uruchom misję ponownie.`),
+    };
+  };
+
+  const firstResult = await structure(toNotes(gathered, first), first.zrodla.length, bezZrodel);
+  if ("outcome" in firstResult) return firstResult.outcome;
+  let final = { data: firstResult.data, zrodla: first.zrodla };
+
+  // Krok 3 (opcjonalny): luki „brak danych” – jedno celowane wyszukiwanie na pozycję (z kontekstem
+  // i oficjalną domeną, gdy znana), tylko dla brakujących kryteriów, potem ponowne ułożenie wyniku.
+  if (mission.uzupelnij && deadline - Date.now() >= 22_000) {
+    const domeny = queries.map((q, i) => officialDomainFor(q.etykieta, collectSources(gathered[i].zrodla)));
+    const gaps = mission.uzupelnij(firstResult.data, pola, domeny);
+    if (gaps.length) {
+      try {
+        const timeout = Math.min(15_000, deadline - Date.now() - 12_000);
+        // Bez powtórek i bez bazy wiedzy – najwyżej jedno dodatkowe wyszukiwanie na pozycję.
+        const extra = await Promise.all(gaps.map((q) => gatherOne(q.instrukcja ?? instrukcja, q, apiKey, modelId, tools, timeout, signal)));
+        const all = [...gathered, ...extra];
+        const second = citeNotes(all, 20, mission.rodzajZrodla);
+        console.info("[misja]", { misja: mission.id, krok: 3, uzupelnienia: gaps.map((g) => g.etykieta), zrodla: extra.map((g) => g.stron) });
+        if (extra.some((g) => g.stron > 0)) {
+          // Pozycja, która w kroku 1 nie miała stron, a w kroku 3 je dostała, nie musi już mieć samych „brak danych”.
+          const found = new Set(extra.filter((g) => g.stron > 0).map((g) => g.etykieta));
+          const stillMissing = bezZrodel.filter((i) => !found.has(queries[i].etykieta));
+          const secondResult = await structure(toNotes(all, second), second.zrodla.length, stillMissing);
+          // Nowy wynik tylko wtedy, gdy ma nie więcej „brak danych” niż pierwszy (nic nie gubimy).
+          if ("data" in secondResult && countNoData(mission, secondResult.data, pola) <= countNoData(mission, firstResult.data, pola)) {
+            final = { data: secondResult.data, zrodla: second.zrodla };
+          }
+        }
+      } catch (error) {
+        if (signal.aborted) return fail(499, "Misja została przerwana.");
+        // Drugie przejście jest dodatkiem – przy błędzie zostaje poprawny wynik z pierwszego.
+      }
     }
   }
-  console.info("[misja]", { misja: mission.id, nieudana: true, problemy: issues.length });
-  return fail(502, `Agent nie przygotował poprawnego wyniku misji${issues.length ? ` (${issues.join("; ")})` : ""}. Uruchom misję ponownie.`);
+
+  console.info("[misja]", { misja: mission.id, krok: "wynik", zrodla: final.zrodla.length });
+  return {
+    status: 200,
+    body: { ok: true, wykonano: new Date().toISOString(), misja: mission.id, sekcje: mission.sekcje(final.data, pola), zrodla: final.zrodla, bezZrodel: null },
+  };
+}
+
+/** Ile komórek / punktów wyniku to „brak danych” – do porównania pierwszego i drugiego przejścia. */
+function countNoData(mission: Mission<unknown>, data: unknown, pola: Record<string, string>): number {
+  return (JSON.stringify(mission.sekcje(data, pola)).match(new RegExp(NO_DATA, "g")) ?? []).length;
 }
