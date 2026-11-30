@@ -1863,3 +1863,246 @@ a.badge:hover {
 .triage-error {
   margin: 0;
 }
+
+/* ===== Misje (/misje) ===== */
+.mission-list {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.mission-card {
+  padding: 0;
+  overflow: hidden;
+}
+
+.mission-option {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  align-items: flex-start;
+  width: 100%;
+  text-align: left;
+  padding: 14px 16px;
+  min-height: 0;
+  background: transparent;
+  color: var(--text);
+  border: none;
+  border-radius: 0;
+  white-space: normal;
+}
+
+.mission-option:hover:not(:disabled) {
+  background: var(--assistant-bg);
+}
+
+.mission-details {
+  padding: 0 16px 12px;
+  font-size: 14px;
+}
+
+.mission-details summary {
+  cursor: pointer;
+  color: var(--link);
+  font-weight: 600;
+}
+
+.mission-details dl {
+  margin: 8px 0 0;
+}
+
+.mission-details dt {
+  font-weight: 600;
+  margin-top: 6px;
+}
+
+.mission-details dd {
+  margin: 2px 0 0;
+  color: var(--muted);
+}
+
+.mission-missing {
+  font-size: 15px;
+  margin: 0;
+}
+
+.mission-option span {
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 400;
+}
+
+.mission-option-active {
+  border: 2px solid var(--azzura-blue);
+}
+
+.mission-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-weight: 600;
+}
+
+.mission-field input {
+  font: inherit;
+  font-weight: 400;
+  padding: 10px 12px;
+  border: 1px solid var(--input-border);
+  border-radius: var(--radius-sm);
+  background: var(--input-bg);
+  color: var(--text);
+}
+
+.mission-result {
+  padding: 20px;
+}
+
+.mission-section + .mission-section {
+  margin-top: 16px;
+}
+
+.mission-section h3 {
+  margin: 0 0 6px;
+  font-size: 17px;
+}
+
+.mission-section p,
+.mission-section ul,
+.mission-section ol {
+  margin: 0;
+}
+
+.mission-sources a {
+  color: var(--link);
+  overflow-wrap: anywhere;
+}
+
+.mission-host {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.mission-table-wrap {
+  overflow-x: auto;
+}
+
+.mission-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+.mission-table th,
+.mission-table td {
+  border: 1px solid var(--line);
+  padding: 8px 10px;
+  text-align: left;
+  vertical-align: top;
+}
+
+.mission-table thead th {
+  background: var(--assistant-bg);
+  color: var(--heading);
+}
+
+.mission-table tbody th {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.mission-no-data {
+  color: var(--muted);
+  font-style: italic;
+}
+
+.mission-sources {
+  list-style: none;
+  padding: 0;
+}
+
+.mission-sources li + li {
+  margin-top: 4px;
+}
+
+.mission-source-nr {
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.mission-kind {
+  margin-left: 6px;
+  font-size: 11px;
+  padding: 3px 8px;
+}
+
+.mission-kind-oficjalne,
+.mission-kind-instytucja,
+.mission-kind-baza-wiedzy {
+  background: var(--priority-low-bg);
+  color: var(--priority-low-text);
+}
+
+.mission-kind-nieoficjalne {
+  background: var(--priority-medium-bg);
+  color: var(--priority-medium-text);
+}
+
+.mission-field textarea {
+  font: inherit;
+  font-weight: 400;
+  resize: vertical;
+  min-height: 180px;
+}
+
+.mission-runs {
+  margin-top: 16px;
+  padding: 16px;
+}
+
+.mission-runs h3 {
+  margin: 0 0 8px;
+  font-size: 16px;
+}
+
+.mission-runs ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.mission-run {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  width: 100%;
+  min-height: 0;
+  padding: 8px 10px;
+  text-align: left;
+  background: transparent;
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  white-space: normal;
+  font-weight: 400;
+}
+
+.mission-run:hover:not(:disabled) {
+  background: var(--assistant-bg);
+}
+
+.mission-run time {
+  font-weight: 600;
+  color: var(--heading);
+}
+
+.mission-run span {
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.mission-run-open {
+  border-color: var(--azzura-blue);
+}

@@ -40,6 +40,7 @@ import { createDiagnosticsTool } from "./diagnostics";
 import { katalogProduktow } from "./catalog";
 import { createInstagramTool } from "./instagramTool";
 import { MAX_STEPS, hitStepLimit, isLastStep } from "./steps";
+import { webSearchTool } from "./model";
 import { completeSentences, endsWithSentence } from "./travelHelpers";
 import { cleanTitle, messageToText } from "./chatPersistence";
 import { createZapiszProfilTool, loadProfile } from "./profile";
@@ -95,8 +96,8 @@ export async function runChat(
 
   const openrouter = createOpenRouter({ apiKey });
   const baseTools = {
-    // Wyszukiwanie wykonuje OpenRouter po swojej stronie (server tool).
-    web_search: openrouter.tools.webSearch({ maxResults: 3, engine: "native" }),
+    // Wyszukiwanie wykonuje OpenRouter po swojej stronie (server tool) – definicja w lib/model.ts.
+    web_search: webSearchTool(apiKey),
     pogoda,
     waluty,
     swieta,

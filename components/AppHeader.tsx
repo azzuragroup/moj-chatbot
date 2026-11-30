@@ -13,6 +13,7 @@ const TABS = [
   { href: "/profile", label: "Profil" },
   { href: "/analiza", label: "Analiza wiadomości" },
   { href: "/email-triage", label: "Triage" },
+  { href: "/misje", label: "Misje" },
   { href: "/porownanie", label: "Porównanie" },
   { href: "/dashboard", label: "Asystent podróży" },
   { href: "/planer", label: "Planer social media" },

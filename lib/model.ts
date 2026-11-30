@@ -30,6 +30,14 @@ export function getChatModel() {
   return createOpenRouter({ apiKey: key }).chat(modelId);
 }
 
+/**
+ * Wyszukiwanie w internecie – jedna definicja dla czatu i misji. Wyszukiwanie wykonuje
+ * OpenRouter po swojej stronie (server tool); znalezione strony wracają jako źródła (sources).
+ */
+export function webSearchTool(apiKey: string) {
+  return createOpenRouter({ apiKey }).tools.webSearch({ maxResults: 3, engine: "native" });
+}
+
 /** Model embeddingów albo null, gdy brakuje konfiguracji. */
 export function getEmbeddingModel() {
   const key = apiKey();
