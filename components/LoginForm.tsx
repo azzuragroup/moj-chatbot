@@ -114,7 +114,7 @@ export default function LoginForm({ next = "/", initialError = "" }: { next?: st
 
       <div id="auth-panel" role="tabpanel" aria-labelledby={`tab-${mode}`}>
         <h1>{mode === "login" ? "Zaloguj się" : "Załóż konto"}</h1>
-        <p>Asystent marketingowy Azzura Group</p>
+        <p>Asystent AI Azzura Group</p>
         <form onSubmit={submit} noValidate>
           <label className="upload-label" htmlFor="auth-email">
             E-mail

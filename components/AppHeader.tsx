@@ -54,8 +54,8 @@ export default function AppHeader() {
           </span>
           <div>
             <p className="kicker">Azzura Group · asystent AI</p>
-            <h1>Asystent marketingowy</h1>
-            <p className="app-subtitle">Posty, opisy produktów, maile i odpowiedzi na zapytania ofertowe</p>
+            <h1>Asystent AI Azzura Group</h1>
+            <p className="app-subtitle">Czat, maile, misje agenta i baza wiedzy dla zespołu</p>
           </div>
         </div>
         <div className="app-controls">

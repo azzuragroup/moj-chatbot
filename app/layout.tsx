@@ -8,7 +8,7 @@ import "./globals.css";
 const inter = Inter({ subsets: ["latin", "latin-ext"], variable: "--font-inter" });
 const manrope = Manrope({ subsets: ["latin", "latin-ext"], variable: "--font-manrope" });
 
-export const metadata = { title: "Asystent marketingowy Azzura Group" };
+export const metadata = { title: "Asystent AI Azzura Group" };
 
 // Ustawia zapamiętany motyw, zanim strona się narysuje (bez mignięcia).
 // Bez zapisanego wyboru motyw wynika z ustawienia systemu (CSS).
