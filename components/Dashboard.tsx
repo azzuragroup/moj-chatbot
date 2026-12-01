@@ -116,10 +116,6 @@ export default function Dashboard() {
   return (
     <main className="page page-wide">
       <AppHeader />
-      <p className="back-link">
-        <a href="/">← Wróć do czatu</a>
-      </p>
-      <h2 style={{ margin: "0 0 4px" }}>Asystent podróży</h2>
       <p style={{ color: "var(--muted)", marginTop: 0 }}>
         Wpisz miasto i dzień wyjazdu (do {MAX_DAYS_AHEAD} dni naprzód). Karty pobierają dane z publicznych źródeł,
         a agent dopisuje krótkie podsumowanie.

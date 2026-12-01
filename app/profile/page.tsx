@@ -20,7 +20,6 @@ export default async function ProfilePage() {
   return (
     <main className="page page-wide">
       <AppHeader />
-      <h2 style={{ margin: "0 0 4px" }}>Profil</h2>
       <p className="note" style={{ marginTop: 0 }}>
         To agent o Tobie pamięta. Wszystko możesz poprawić albo usunąć. Hasła i dane wrażliwe nigdy nie są zapisywane.
       </p>

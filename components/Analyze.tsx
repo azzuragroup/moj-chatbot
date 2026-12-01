@@ -58,7 +58,6 @@ export default function Analyze() {
   return (
     <main className="page">
       <AppHeader />
-      <h2 style={{ margin: "0 0 4px" }}>Analiza wiadomości klienta</h2>
       <p style={{ color: "var(--muted)", marginTop: 0 }}>
         Wklej wiadomość klienta. Asystent przygotuje szkic odpowiedzi.
         Niczego nie wysyła, nie rezerwuje i nie potwierdza płatności.

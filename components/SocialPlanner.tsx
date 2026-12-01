@@ -165,10 +165,6 @@ export default function SocialPlanner() {
   return (
     <main className="page page-wide">
       <AppHeader />
-      <p className="back-link">
-        <a href="/">← Wróć do czatu</a>
-      </p>
-      <h2 style={{ margin: "0 0 4px" }}>Planer social media</h2>
       <p style={{ color: "var(--muted)", marginTop: 0 }}>
         3 posty w tygodniu (pon., śr., pt.) z produktem dnia z katalogu Azzura Group. Najpierw plan, potem szkice –
         tydzień po tygodniu.

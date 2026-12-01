@@ -154,7 +154,6 @@ export default function EmailTriage() {
   return (
     <main className="page">
       <AppHeader />
-      <h2 style={{ margin: "0 0 4px" }}>Sortowanie maili</h2>
       <p style={{ color: "var(--muted)", marginTop: 0 }}>
         Wklej maile od klientów i oddziel je linią z trzema myślnikami (---). Naraz najwyżej {MAX_EMAILS} maili.
         Agent przypisze kategorię i priorytet i przygotuje szkic odpowiedzi. Niczego nie wysyła.

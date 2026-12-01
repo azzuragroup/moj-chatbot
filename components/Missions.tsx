@@ -246,7 +246,6 @@ export default function Missions({ missions }: { missions: PublicMission[] }) {
   return (
     <main className="page">
       <AppHeader />
-      <h2 style={{ margin: "0 0 4px" }}>Misje agenta</h2>
       <p style={{ color: "var(--muted)", marginTop: 0 }}>
         Wybierz misję, wpisz dane i uruchom. Agent pracuje sam (wyszukuje, porządkuje, pisze). Wynik to tekst do
         przeczytania. Wyniki misji „Notatki ze spotkania” zapisują się w „Ostatnich wykonaniach”, a agent niczego nie

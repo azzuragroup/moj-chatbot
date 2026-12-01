@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { Inter, Manrope } from "next/font/google";
+import AppShell from "@/components/AppShell";
 import { CurrentUserProvider } from "@/components/CurrentUser";
 import SessionGuard from "@/components/SessionGuard";
 import { getCurrentUser } from "@/lib/supabase/server";
@@ -27,7 +28,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
         <CurrentUserProvider
           user={user?.email ? { email: user.email, name: user.name, avatarUrl: user.avatarUrl } : null}
         >
-          {children}
+          <AppShell>{children}</AppShell>
         </CurrentUserProvider>
       </body>
     </html>

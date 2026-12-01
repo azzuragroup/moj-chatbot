@@ -1,0 +1,70 @@
+/**
+ * Menu aplikacji w jednym miejscu: grupy, pozycje, ikony oraz tytuł i opis każdej strony
+ * (nagłówek strony bierze je stąd). Nowa strona = nowa pozycja tutaj.
+ */
+export type NavIcon =
+  | "chat"
+  | "history"
+  | "knowledge"
+  | "analyze"
+  | "triage"
+  | "compare"
+  | "missions"
+  | "briefings"
+  | "travel"
+  | "planner"
+  | "profile";
+
+export type NavItem = { href: string; label: string; icon: NavIcon; title: string; description: string };
+export type NavGroup = { label: string; items: NavItem[] };
+
+export const NAV_GROUPS: NavGroup[] = [
+  {
+    label: "Rozmowa",
+    items: [
+      { href: "/", label: "Czat", icon: "chat", title: "Czat", description: "Rozmawiaj z asystentem Azzura Group – odpowiada na pytania, korzysta z bazy wiedzy i narzędzi." },
+      { href: "/history", label: "Historia", icon: "history", title: "Historia rozmów", description: "Najnowsze rozmowy są na górze – kliknij rozmowę, żeby do niej wrócić." },
+      { href: "/upload", label: "Baza wiedzy", icon: "knowledge", title: "Baza wiedzy", description: "Dokumenty, z których asystent korzysta, gdy odpowiada na pytania." },
+    ],
+  },
+  {
+    label: "Analiza",
+    items: [
+      { href: "/analiza", label: "Analiza wiadomości", icon: "analyze", title: "Analiza wiadomości", description: "Wklej wiadomość klienta, a asystent przygotuje szkic odpowiedzi." },
+      { href: "/email-triage", label: "Triage", icon: "triage", title: "Sortowanie maili", description: "Asystent przypisuje maile do kategorii, nadaje priorytet i przygotowuje szkice odpowiedzi." },
+      { href: "/porownanie", label: "Porównanie", icon: "compare", title: "Porównanie odpowiedzi", description: "Ta sama zagadka rozwiązana bez rozumowania i z rozumowaniem krok po kroku." },
+    ],
+  },
+  {
+    label: "Agent",
+    items: [
+      { href: "/misje", label: "Misje", icon: "missions", title: "Misje agenta", description: "Agent sam wykonuje zadanie od początku do końca, a wynik zostawia do przeczytania." },
+      { href: "/briefings", label: "Briefingi", icon: "briefings", title: "Briefingi", description: "Poranne briefingi i notatki ze zdarzeń, wspólne dla całego zespołu." },
+    ],
+  },
+  {
+    label: "Narzędzia",
+    items: [
+      { href: "/dashboard", label: "Asystent podróży", icon: "travel", title: "Asystent podróży", description: "Pogoda, waluta, święta i czas na miejscu przed wyjazdem służbowym." },
+      { href: "/planer", label: "Planer social media", icon: "planner", title: "Planer social media", description: "Plan i szkice postów LinkedIn i Instagram z produktami Azzura Group." },
+    ],
+  },
+  {
+    label: "Konto",
+    items: [
+      { href: "/profile", label: "Profil", icon: "profile", title: "Profil", description: "To, co asystent o Tobie pamięta – możesz to poprawić albo usunąć." },
+    ],
+  },
+];
+
+const ALL_ITEMS = NAV_GROUPS.flatMap((g) => g.items);
+
+/** Pozycja menu dla bieżącej ścieżki (dokładne dopasowanie) albo null. */
+export function navItemFor(pathname: string | null): NavItem | null {
+  return ALL_ITEMS.find((i) => i.href === pathname) ?? null;
+}
+
+/** Strony bez menu: logowanie i powroty z logowania. */
+export function isAuthPath(pathname: string | null) {
+  return pathname === "/login" || Boolean(pathname?.startsWith("/login/")) || Boolean(pathname?.startsWith("/auth"));
+}

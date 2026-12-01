@@ -31,11 +31,7 @@ export default async function HistoryPage() {
   return (
     <main className="page page-wide">
       <AppHeader />
-      <div className="trip-head">
-        <div>
-          <h2 style={{ margin: 0 }}>Historia rozmów</h2>
-          <p className="note" style={{ marginTop: 2 }}>Najnowsze na górze. Kliknij rozmowę, żeby do niej wrócić.</p>
-        </div>
+      <div className="page-actions">
         <a className="btn history-new" href="/?nowa=1">
           + Nowa rozmowa
         </a>

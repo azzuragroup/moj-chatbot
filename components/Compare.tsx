@@ -40,7 +40,6 @@ export default function Compare() {
   return (
     <main className="page page-wide">
       <AppHeader />
-      <h2 style={{ margin: "0 0 4px" }}>Porównanie: bez i z rozumowaniem krok po kroku</h2>
       <p style={{ color: "var(--muted)" }}>
         Każde kliknięcie to 2 płatne wywołania modelu. Ocena sprawdza tylko,
         czy liczba w linii „Wynik:” jest poprawna. Długość odpowiedzi jest

@@ -2115,3 +2115,551 @@ a.badge:hover {
   color: var(--disabled-text);
   font-weight: 600;
 }
+
+/* Briefingi: wspólne raporty z tabeli briefings. */
+.briefing-list {
+  list-style: none;
+  margin: 16px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 14px;
+}
+
+.briefing-item {
+  padding: 18px 20px;
+}
+
+.briefing-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.briefing-content {
+  margin: 10px 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.55;
+}
+
+/* =====================================================================
+   Panel firmowy: menu po lewej (components/AppShell.tsx) i karty treści.
+   Strona logowania nie ma menu i korzysta ze starszych stylów .app-header.
+   ===================================================================== */
+:root {
+  --sidebar-width: 252px;
+  --topbar-height: 60px;
+  --shell-bg: #f1f4f8;
+  --sidebar-bg: #082d49;
+  --sidebar-text: #cddff0;
+  --sidebar-muted: #8eb1cc;
+  --sidebar-line: rgba(255, 255, 255, 0.1);
+  --sidebar-hover: rgba(255, 255, 255, 0.07);
+  --sidebar-active: rgba(255, 255, 255, 0.13);
+  --sidebar-accent: #4cb6f5;
+  --sidebar-focus: #9bd5fa;
+  --card-shadow: 0 1px 2px rgba(16, 24, 40, 0.04), 0 6px 20px rgba(16, 24, 40, 0.06);
+  --focus-ring: #027dc7;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --shell-bg: #0c1117;
+    --sidebar-bg: #0a2238;
+    --sidebar-line: rgba(255, 255, 255, 0.08);
+    --card-shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 8px 24px rgba(0, 0, 0, 0.25);
+    --focus-ring: #7cc4f2;
+  }
+}
+
+:root[data-theme="dark"] {
+  --shell-bg: #0c1117;
+  --sidebar-bg: #0a2238;
+  --sidebar-line: rgba(255, 255, 255, 0.08);
+  --card-shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 8px 24px rgba(0, 0, 0, 0.25);
+  --focus-ring: #7cc4f2;
+}
+
+/* Widoczny fokus przy obsłudze klawiaturą (także linki i listy wyboru). */
+a:focus-visible,
+select:focus-visible,
+summary:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+body:has(.app-shell) {
+  background: var(--shell-bg);
+}
+
+body.nav-open {
+  overflow: hidden;
+}
+
+.app-shell {
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
+/* ---------- Menu boczne ---------- */
+.sidebar {
+  position: fixed;
+  inset: 0 auto 0 0;
+  z-index: 50;
+  width: var(--sidebar-width);
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  background: var(--sidebar-bg);
+  color: var(--sidebar-text);
+  color-scheme: dark;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.sidebar-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 22px 18px 18px 20px;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  color: #ffffff;
+  text-decoration: none;
+}
+
+.brand-logo {
+  flex: none;
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.brand-logo img {
+  width: 30px;
+  height: auto;
+}
+
+.brand-name {
+  display: block;
+  font-family: var(--font-manrope), "Manrope", sans-serif;
+  font-size: 16px;
+  font-weight: 800;
+  line-height: 1.2;
+  color: #ffffff;
+}
+
+.brand-sub {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--sidebar-muted);
+}
+
+.sidebar-nav {
+  flex: 1;
+  padding: 4px 12px 20px;
+}
+
+.nav-group + .nav-group {
+  margin-top: 20px;
+}
+
+.nav-group-label {
+  margin: 0 0 6px;
+  padding: 0 12px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--sidebar-muted);
+}
+
+.nav-group ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.nav-link {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 40px;
+  padding: 0 12px;
+  border-radius: 10px;
+  color: var(--sidebar-text);
+  font-size: 14.5px;
+  font-weight: 600;
+  text-decoration: none;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.nav-link svg {
+  flex: none;
+  opacity: 0.85;
+}
+
+.nav-link:hover {
+  background: var(--sidebar-hover);
+  color: #ffffff;
+}
+
+.nav-link[aria-current="page"] {
+  background: var(--sidebar-active);
+  color: #ffffff;
+}
+
+.nav-link[aria-current="page"]::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 9px;
+  bottom: 9px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--sidebar-accent);
+}
+
+.nav-link[aria-current="page"] svg {
+  color: var(--sidebar-accent);
+  opacity: 1;
+}
+
+.sidebar a:focus-visible,
+.sidebar button:focus-visible,
+.sidebar select:focus-visible {
+  outline: 2px solid var(--sidebar-focus);
+  outline-offset: 2px;
+}
+
+.sidebar-footer {
+  display: grid;
+  gap: 12px;
+  padding: 16px 18px 20px;
+  border-top: 1px solid var(--sidebar-line);
+}
+
+.sidebar-user {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.sidebar-user .app-avatar {
+  width: 34px;
+  height: 34px;
+  border-color: rgba(255, 255, 255, 0.25);
+}
+
+.sidebar-user .app-avatar-initial {
+  background: var(--sidebar-accent);
+  color: #082d49;
+  font-size: 14px;
+}
+
+.sidebar-user-text {
+  display: grid;
+  min-width: 0;
+}
+
+.sidebar-user-name,
+.sidebar-user-email {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sidebar-user-name {
+  font-size: 14px;
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.sidebar-user-email {
+  font-size: 12px;
+  color: var(--sidebar-muted);
+}
+
+.sidebar .theme-select {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  color: var(--sidebar-muted);
+}
+
+.sidebar .theme-select select {
+  flex: 1;
+  min-height: 36px;
+  max-width: 150px;
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.2);
+  color: #ffffff;
+}
+
+.sidebar .theme-select select option {
+  background: #0a2238;
+  color: #ffffff;
+}
+
+.sidebar .sidebar-logout {
+  width: 100%;
+  min-height: 40px;
+  font-size: 14px;
+  background: transparent;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  color: #ffffff;
+}
+
+.sidebar .sidebar-logout:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.1);
+  border-color: rgba(255, 255, 255, 0.34);
+}
+
+.sidebar .sidebar-logout:disabled {
+  opacity: 0.7;
+  background: transparent;
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.24);
+}
+
+/* Na szerokim ekranie: bez paska u góry, przycisku zamknięcia i przyciemnienia. */
+.topbar,
+.sidebar-close,
+.sidebar-overlay {
+  display: none;
+}
+
+/* ---------- Część główna ---------- */
+.app-main {
+  margin-left: var(--sidebar-width);
+  box-sizing: border-box;
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding: 36px 44px 56px;
+}
+
+.page-head,
+.app-main > .page,
+.app-main > .chat-page {
+  max-width: 1180px;
+}
+
+.page-head {
+  margin: 0 0 24px;
+}
+
+.page-head h1 {
+  margin: 0;
+  font-size: 28px;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+}
+
+.page-head p {
+  margin: 6px 0 0;
+  max-width: 70ch;
+  color: var(--muted);
+  font-size: 15px;
+}
+
+/* Treść strony w białej karcie. */
+.app-main > .page {
+  margin: 0;
+  padding: 28px 32px 32px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  box-shadow: var(--card-shadow);
+}
+
+.app-main > .page > :first-child {
+  margin-top: 0;
+}
+
+/* Karty wewnątrz karty strony: płaskie, z obramowaniem. */
+.app-main > .page .card {
+  border-radius: 14px;
+  box-shadow: none;
+}
+
+.page-intro {
+  margin: 0 0 16px;
+  color: var(--muted);
+}
+
+.page-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin: 0 0 16px;
+}
+
+/* Czat: wysokość ekranu, rozmowa przewijana w karcie. */
+.app-main:has(> .chat-page) {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  height: 100dvh;
+  padding-bottom: 0;
+}
+
+.app-main > .chat-page {
+  flex: 1;
+  width: 100%;
+  height: auto;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+}
+
+.app-main .chat-panel {
+  background: var(--surface);
+  border-radius: 18px;
+  box-shadow: var(--card-shadow);
+}
+
+/* Briefingi: wpisy jako osobne karty z oddechem. */
+.app-main .briefing-list {
+  gap: 16px;
+}
+
+/* ---------- Telefon i wąski ekran: menu wysuwane z lewej ---------- */
+@media (max-width: 960px) {
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 40;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    height: var(--topbar-height);
+    box-sizing: border-box;
+    padding: 0 12px 0 16px;
+    background: var(--sidebar-bg);
+    box-shadow: 0 2px 10px rgba(8, 45, 73, 0.25);
+  }
+
+  .brand-compact .brand-logo {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+  }
+
+  .brand-compact .brand-logo img {
+    width: 26px;
+  }
+
+  .topbar-toggle,
+  .sidebar .sidebar-close {
+    display: inline-flex;
+    width: 44px;
+    min-height: 44px;
+    padding: 0;
+    background: transparent;
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    color: #ffffff;
+  }
+
+  .topbar-toggle:hover:not(:disabled),
+  .sidebar .sidebar-close:hover:not(:disabled) {
+    background: rgba(255, 255, 255, 0.1);
+    border-color: rgba(255, 255, 255, 0.34);
+  }
+
+  .topbar-toggle:focus-visible {
+    outline: 2px solid var(--sidebar-focus);
+    outline-offset: 2px;
+  }
+
+  .sidebar {
+    width: min(300px, 86vw);
+    transform: translateX(-100%);
+    visibility: hidden;
+    transition: transform 0.22s ease, visibility 0s linear 0.22s;
+    box-shadow: 8px 0 32px rgba(0, 0, 0, 0.3);
+  }
+
+  .sidebar[data-open="true"] {
+    transform: translateX(0);
+    visibility: visible;
+    transition: transform 0.22s ease, visibility 0s;
+  }
+
+  .sidebar-overlay {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 45;
+    background: rgba(3, 14, 24, 0.55);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.22s ease;
+  }
+
+  .sidebar-overlay[data-open="true"] {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .app-main {
+    margin-left: 0;
+    min-height: calc(100dvh - var(--topbar-height));
+    padding: 22px 16px 40px;
+  }
+
+  .app-main:has(> .chat-page) {
+    height: calc(100vh - var(--topbar-height));
+    height: calc(100dvh - var(--topbar-height));
+  }
+
+  .page-head {
+    margin-bottom: 16px;
+  }
+
+  .page-head h1 {
+    font-size: 23px;
+  }
+
+  .page-head p {
+    font-size: 14px;
+  }
+
+  .app-main > .page {
+    padding: 18px 16px 22px;
+    border-radius: 14px;
+  }
+
+  .app-main > .page .card {
+    padding: 16px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sidebar,
+  .sidebar[data-open="true"],
+  .sidebar-overlay,
+  .nav-link {
+    transition: none;
+  }
+}
