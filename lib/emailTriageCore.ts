@@ -13,7 +13,10 @@ export const SIGNATURE = "Zespół obsługi";
 /** Gotowe zdanie w miejsce obietnicy (wpłata, zwrot, faktura, cena, termin). */
 export const CHECK_SENTENCE = "Sprawdzimy sprawę i wrócimy z odpowiedzią.";
 
-export const TRIAGE_CATEGORIES = ["zapytanie ofertowe", "próbki i dokumentacja", "dostawa i zamówienie", "reklamacja", "inne"] as const;
+export const TRIAGE_CATEGORIES = ["zapytanie ofertowe", "próbki i dokumentacja", "dostawa i zamówienie", "reklamacja", "spam / reklama", "inne"] as const;
+export const SPAM_CATEGORY = "spam / reklama";
+/** Szkic przy spamie / reklamie: nie odpowiadamy – pusty szkic albo dokładnie ten tekst. */
+export const SPAM_DRAFT = "Brak odpowiedzi – zalecane zignorowanie lub usunięcie.";
 export const TRIAGE_PRIORITIES = ["wysoki", "średni", "niski"] as const;
 
 // ---------- Dzielenie tekstu na maile ----------
@@ -426,6 +429,66 @@ function describeIssue(issue: z.core.$ZodIssue, raw: unknown): string {
   return `błąd pola ${field || "wyniku"}`;
 }
 
+/** Czy szkic przy spamie jest pusty albo jest stałym tekstem (z kropką lub bez, z „–” albo „-”). */
+export function isSpamDraft(draft: string): boolean {
+  const t = draft.trim().replace(/\s+/g, " ");
+  if (!t) return true;
+  const n = (x: string) => plain(x).replace(/[–—-]/g, "-").replace(/[.\s]+$/, "");
+  return n(t) === n(SPAM_DRAFT);
+}
+
+type ServiceRule = { issue: string; pattern: RegExp; kb: RegExp };
+
+/**
+ * Usługi, które szkic może obiecać tylko wtedy, gdy potwierdza je wykorzystany fragment bazy wiedzy
+ * (np. „bezpłatne próbki kurierem”). Bez takiego fragmentu – znacznik [DO UZUPEŁNIENIA: …].
+ */
+const SERVICE_RULES: ServiceRule[] = [
+  {
+    issue: "szkic obiecuje bezpłatne próbki albo ich wysyłkę bez potwierdzenia w bazie wiedzy",
+    pattern: /(bezplatn\w*|darmow\w*)\s+(\w+\s+){0,2}probk|probk\w*\s+(\w+\s+){0,4}(bezplatn|darmow|kurier|wysylamy|wyslemy|przeslemy|przesylamy|wysylane|wysylka)|(wyslemy|przeslemy|wysylamy|przesylamy)\s+(\w+\s+){0,3}probk/,
+    kb: /probk/,
+  },
+  {
+    issue: "szkic obiecuje bezpłatną dostawę lub wysyłkę bez potwierdzenia w bazie wiedzy",
+    pattern: /(bezplatn\w*|darmow\w*)\s+(\w+\s+){0,2}(dostaw|wysylk|transport)/,
+    kb: /(bezplatn|darmow)\w*\s+(\w+\s+){0,2}(dostaw|wysylk|transport)/,
+  },
+  {
+    issue: "szkic obiecuje bezpłatne doradztwo bez potwierdzenia w bazie wiedzy",
+    pattern: /(bezplatn\w*|darmow\w*)\s+(\w+\s+){0,2}doradztw/,
+    kb: /doradztw/,
+  },
+  {
+    issue: "szkic obiecuje przesłanie dokumentów bez potwierdzenia w bazie wiedzy",
+    pattern: /(wyslemy|przeslemy|udostepnimy|przekazemy|dolaczymy)\s+(\w+\s+){0,3}(kart\w* techn|dokumentac|deklarac|certyfikat|pliki? (cad|bim))/,
+    kb: /kart\w* techn|dokumentac|deklarac|certyfikat|cad|bim/,
+  },
+];
+
+/** Obietnice usług bez potwierdzenia w wykorzystanych fragmentach bazy wiedzy. */
+export function findServicePromises(draft: string, used: TriageFragment[]): PromiseFound[] {
+  const text = plain(draft);
+  const source = text.length === draft.length ? draft : text;
+  const kbText = plain(used.map((f) => `${f.tytul} ${f.tresc}`).join(" "));
+  const found: PromiseFound[] = [];
+  for (const { issue, pattern, kb } of SERVICE_RULES) {
+    if (kb.test(kbText)) continue;
+    const re = new RegExp(pattern.source, "g");
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(text))) {
+      if (negatedBefore(text, m.index) || NOT_A_PROMISE.test(m[0])) continue;
+      // „Sprawdzimy możliwość wysłania bezpłatnych próbek” – zapowiedź sprawdzenia, nie obietnica.
+      if (/sprawdz|zweryfik|mozliwos|\bczy\b/.test(text.slice(Math.max(0, m.index - 40), m.index))) continue;
+      let end = m.index + m[0].length;
+      while (end < text.length && /[a-z0-9]/.test(text[end])) end++;
+      found.push({ issue, fragment: source.slice(m.index, end).replace(/\s+/g, " ").trim() });
+      break;
+    }
+  }
+  return found;
+}
+
 /**
  * Kontrola wyniku jednego maila. Niczego nie poprawia ani nie uzupełnia – zwraca listę problemów.
  * `email` – treść maila, `fragments` – fragmenty bazy wiedzy, które dostał model (numerowane od 1).
@@ -446,6 +509,20 @@ export function validateTriage(raw: unknown, email: string, fragments: TriageFra
 
   const reasons = countSentences(r.uzasadnienie);
   if (reasons !== 1 || r.uzasadnienie.length > 300) issues.push("uzasadnienie musi być jednym zdaniem");
+
+  // Spam / reklama: priorytet niski, bez odpowiedzi – pusty szkic albo stały tekst; bez bazy wiedzy,
+  // bez podpisu i bez liczenia zdań (nic nie wysyłamy ani nie odpisujemy).
+  if (r.kategoria === SPAM_CATEGORY) {
+    if (r.priorytet !== "niski") issues.push("spam / reklama ma zawsze priorytet niski");
+    if (!isSpamDraft(r.szkic)) issues.push(`przy spamie / reklamie szkic jest pusty albo brzmi dokładnie: „${SPAM_DRAFT}”`);
+    if (r.zrodla.length) issues.push("przy spamie / reklamie nie korzystaj z bazy wiedzy – zrodla = []");
+    if (issues.length) return { ok: false, issues };
+    return {
+      ok: true,
+      result: { ...r, nadawca: r.nadawca.trim(), temat: r.temat.trim(), uzasadnienie: r.uzasadnienie.trim(), szkic: SPAM_DRAFT, zrodla: [] },
+      sources: [],
+    };
+  }
 
   // Źródła: tylko numery fragmentów, które model dostał, i tylko o tym samym produkcie lub usłudze.
   const cited = [...new Set(r.zrodla)];
@@ -475,6 +552,7 @@ export function validateTriage(raw: unknown, email: string, fragments: TriageFra
   const allowed = new Set(used.flatMap((f) => [...numbersIn(f.tresc)]));
   const withoutMarkers = draft.replace(new RegExp(MARKER.source, "g"), "[…]");
   issues.push(...findPromises(withoutMarkers, allowed).map((p) => `${p.issue}: „${p.fragment}”`));
+  issues.push(...findServicePromises(withoutMarkers, used).map((p) => `${p.issue}: „${p.fragment}”`));
 
   // Reklamacja: tylko przyjęcie zgłoszenia – bez kosztów, cen i znaczników (klient nie może
   // odnieść wrażenia, że za wymianę zapłaci), za to z prośbą o numer zamówienia i zdjęcia.

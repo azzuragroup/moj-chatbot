@@ -4,6 +4,8 @@ import { useMemo, useState } from "react";
 import AppHeader from "./AppHeader";
 import {
   MAX_EMAILS,
+  SPAM_CATEGORY,
+  SPAM_DRAFT,
   prioritySummary,
   sortCards,
   splitEmails,
@@ -72,6 +74,10 @@ function ResultCard({ card }: { card: TriageCard }) {
         <strong>Uzasadnienie:</strong> {wynik.uzasadnienie}
       </p>
       {card.uwaga && <p className="warning">⚠️ {card.uwaga}</p>}
+      {wynik.kategoria === SPAM_CATEGORY ? (
+        <p className="triage-spam">🚫 {SPAM_DRAFT}</p>
+      ) : (
+      <>
       <p className="triage-label">
         <strong>Szkic odpowiedzi:</strong>
       </p>
@@ -96,6 +102,8 @@ function ResultCard({ card }: { card: TriageCard }) {
         <CopyDraft text={wynik.szkic} />
         <span className="triage-hint">To szkic – przeczytaj i popraw przed wysłaniem ze swojej poczty.</span>
       </div>
+      </>
+      )}
     </article>
   );
 }

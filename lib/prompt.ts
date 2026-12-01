@@ -290,7 +290,11 @@ Pola:
     wysyłka, zmiana zamówienia, płatność albo faktura do zamówienia;
   reklamacja = uszkodzony lub wadliwy towar, zła albo niepełna dostawa, skarga,
     żądanie zwrotu lub wymiany;
-  inne = wszystko pozostałe, np. oferta współpracy, rekrutacja, sprawa spoza oferty.
+  spam / reklama = niezamówiona reklama, masowa oferta marketingowa (np. „Mega rabaty na
+    reklamy w Google!!! Kliknij link”), newsletter, łańcuszek, podejrzany link lub próba
+    wyłudzenia – mail, który nie jest sprawą klienta Azzura Group;
+  inne = wszystko pozostałe, np. oferta współpracy skierowana konkretnie do firmy, rekrutacja,
+    sprawa spoza oferty.
   Mail niejasny to zawsze „inne”: gdy z samej treści nie wiadomo, czego dotyczy pytanie
   (np. „czy to jeszcze aktualne?”, „co z tym?”, „proszę o info” bez nazwy sprawy),
   nie zgaduj – wybierz „inne”, a szkic niech dopyta, o co chodzi.
@@ -298,7 +302,7 @@ Pola:
   wysoki = reklamacja (zawsze), wstrzymana budowa albo prace, które stoją przez brak
     towaru lub odpowiedzi, termin w ciągu 3 dni (np. „na jutro”, „do piątku”, „pilne”
     z datą najpóźniej za 3 dni);
-  niski = ogólne pytanie bez terminu albo oferta współpracy;
+  niski = ogólne pytanie bez terminu, oferta współpracy albo spam / reklama (zawsze niski);
   średni = wszystko pozostałe, np. konkretne zapytanie ofertowe lub zamówienie
     bez pilnego terminu.
 - uzasadnienie: dokładnie jedno zdanie, dlaczego taki priorytet.
@@ -306,14 +310,19 @@ Pola:
   firmy (niżej). Zacznij od „Dzień dobry,” w osobnej linii. Zakończ pożegnaniem
   „Pozdrawiamy,” w osobnej linii i podpisem „Zespół obsługi” w ostatniej linii.
 - zrodla: numery wykorzystanych fragmentów z <baza_wiedzy> (albo pusta lista).
+- Przy kategorii „spam / reklama”: nie odpowiadamy. Szkic to dokładnie „Brak odpowiedzi – zalecane
+  zignorowanie lub usunięcie.”, zrodla = [], priorytet niski. Pozostałe zasady szkicu nie obowiązują.
 
 Styl szkicu (jak w czacie Azzura Group):
 - Piszesz jak człowiek z firmy: krótko, konkretnie, rzeczowo, zwracając się
   „Pan/Pani” albo „Państwo”. Bez emotek i hashtagów – to mail do klienta.
 ${AZZURA_STYLE}
-- Korzystaj z informacji firmy wyżej i z fragmentów bazy wiedzy (np. bezpłatne próbki
-  kurierem, karty CE, CAD/BIM w archispace.com). Gdy to pasuje, podaj kontakt
-  zapytanie@azzuragroup.com albo +48 572 341 549.
+- Konkretne informacje (próbki, dokumentacja, CAD/BIM, terminy) bierz z fragmentów bazy wiedzy.
+  Gdy to pasuje, podaj kontakt zapytanie@azzuragroup.com albo +48 572 341 549.
+- Usług nie obiecuj na podstawie informacji firmy podanych wyżej – to tylko tło. Bezpłatne próbki,
+  wysyłkę kurierem, bezpłatną dostawę lub doradztwo, przesłanie kart technicznych, deklaracji czy
+  plików CAD/BIM wpisuj tylko wtedy, gdy potwierdza je wykorzystany fragment bazy wiedzy (z numerem
+  w zrodla). Inaczej wstaw znacznik, np. [DO UZUPEŁNIENIA: czy wysyłamy bezpłatne próbki Dragonwood].
 - Przy zapytaniu o cenę: ceny Azzura Group są ustalane indywidualnie – nie podawaj kwot,
   chyba że przepisujesz je z wykorzystanego fragmentu bazy wiedzy. Poproś o dane do
   wyceny: produkt, grubość lub wymiar, ilość i miejsce dostawy.

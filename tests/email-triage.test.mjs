@@ -199,7 +199,7 @@ test("schemat dla modelu: tylko ustalone pola, wszystkie wymagane, listy wartoś
   assert.equal(json.additionalProperties, false);
   assert.deepEqual(json.required.sort(), ["kategoria", "nadawca", "priorytet", "szkic", "temat", "uzasadnienie", "zrodla"]);
   assert.equal(json.properties.zrodla.type, "array");
-  assert.deepEqual(json.properties.kategoria.enum, ["zapytanie ofertowe", "próbki i dokumentacja", "dostawa i zamówienie", "reklamacja", "inne"]);
+  assert.deepEqual(json.properties.kategoria.enum, ["zapytanie ofertowe", "próbki i dokumentacja", "dostawa i zamówienie", "reklamacja", "spam / reklama", "inne"]);
   assert.deepEqual(json.properties.priorytet.enum, ["wysoki", "średni", "niski"]);
 });
 
@@ -391,4 +391,46 @@ test("ogólna zasada Azzura bez marki pasuje do każdej marki; cennik innej firm
   const mail = "Temat: Karta techniczna Dragonwood\nProszę o kartę techniczną desek Dragonwood.";
   assert.equal(sharesTopic(mail, { tytul: "FAQ Azzura Group", tresc: "Udostępniamy deklarację CE i karty techniczne produktów." }), true);
   assert.equal(sharesTopic(mail, { tytul: "Cennik 2026", tresc: "Cena pakietu Firma jest ustalana indywidualnie." }), false);
+});
+
+// ---------- Spam / reklama i obietnice usług bez bazy wiedzy ----------
+import { SPAM_DRAFT, findServicePromises, isSpamDraft } from "../lib/emailTriageCore.ts";
+
+const SPAM = "Od: Promo Ads <promo@ads.example>\nTemat: Mega rabaty na reklamy w Google!!!\nMega rabaty na reklamy w Google!!! Kliknij link i zamów kampanię za 99 zł.";
+const spam = { nadawca: "Promo Ads", temat: "Mega rabaty", kategoria: "spam / reklama", priorytet: "niski", uzasadnienie: "To masowa reklama niezwiązana z ofertą firmy.", szkic: SPAM_DRAFT, zrodla: [] };
+
+test("spam / reklama: niski priorytet, pusty albo stały szkic, bez kontroli bazy wiedzy", () => {
+  const r = validateTriage(spam, SPAM, []);
+  assert.equal(r.ok, true, JSON.stringify(r.issues));
+  assert.equal(r.result.szkic, SPAM_DRAFT);
+  assert.deepEqual(r.sources, []);
+  const empty = validateTriage({ ...spam, szkic: "" }, SPAM, []);
+  assert.equal(empty.ok, true, "pusty szkic też jest dobry");
+  assert.equal(empty.result.szkic, SPAM_DRAFT, "na karcie zawsze to samo zalecenie");
+  assert.ok(validateTriage({ ...spam, priorytet: "średni" }, SPAM).issues.includes("spam / reklama ma zawsze priorytet niski"));
+  assert.ok(validateTriage({ ...spam, szkic: "Dziękujemy za ofertę, odezwiemy się." }, SPAM).issues[0].startsWith("przy spamie / reklamie szkic jest pusty albo brzmi dokładnie"));
+  assert.ok(validateTriage({ ...spam, zrodla: [1] }, SPAM, [{ tytul: "x", tresc: "y" }]).issues.includes("przy spamie / reklamie nie korzystaj z bazy wiedzy – zrodla = []"));
+  assert.equal(isSpamDraft("Brak odpowiedzi - zalecane zignorowanie lub usunięcie"), true);
+  assert.equal(isSpamDraft("Odpowiemy wkrótce."), false);
+});
+
+const PROBKI = "Od: Ewa Kowal <e.kowal@studio.example>\nTemat: Próbki Dragonwood\nDzień dobry, proszę o 2 próbki desek Dragonwood w kolorze czarnym.";
+const BOARDEX_SAMPLES = { tytul: "Cennik i zasady wyceny Azzura Group", tresc: "Próbki płyt BoardeX są bezpłatne. Wysyłamy je kurierem, bez zobowiązań." };
+
+test("obietnice usług tylko z bazy wiedzy: „bezpłatne próbki kurierem” bez fragmentu – odrzucone", () => {
+  const promise = `Dzień dobry,\n\nDziękujemy za zainteresowanie deskami Dragonwood. Bezpłatne próbki wyślemy kurierem w ciągu kilku dni roboczych. Prosimy o podanie adresu do wysyłki.\n\nPozdrawiamy,\n${SIGNATURE}`;
+  const r = validateTriage({ ...good, kategoria: "próbki i dokumentacja", szkic: promise }, PROBKI, []);
+  assert.ok(r.issues.some((i) => i.startsWith("szkic obiecuje bezpłatne próbki albo ich wysyłkę bez potwierdzenia w bazie wiedzy")), JSON.stringify(r.issues));
+  const marked = `Dzień dobry,\n\nDziękujemy za zainteresowanie deskami Dragonwood. Możliwość wysyłki próbek: [DO UZUPEŁNIENIA: czy wysyłamy bezpłatne próbki Dragonwood]. Prosimy o podanie adresu do wysyłki.\n\nPozdrawiamy,\n${SIGNATURE}`;
+  const ok = validateTriage({ ...good, kategoria: "próbki i dokumentacja", szkic: marked }, PROBKI, []);
+  assert.equal(ok.ok, true, JSON.stringify(ok.issues));
+});
+
+test("obietnica usługi z wykorzystanego fragmentu bazy wiedzy – dozwolona", () => {
+  assert.deepEqual(findServicePromises("Próbki BoardeX są bezpłatne i wysyłamy je kurierem.", [BOARDEX_SAMPLES]), []);
+  assert.equal(findServicePromises("Próbki BoardeX są bezpłatne i wysyłamy je kurierem.", []).length, 1);
+  assert.deepEqual(findServicePromises("Sprawdzimy możliwość wysłania bezpłatnych próbek.", []), [], "zapowiedź sprawdzenia to nie obietnica");
+  assert.deepEqual(findServicePromises("Nie wysyłamy bezpłatnych próbek tego produktu.", []), [], "przeczenie");
+  assert.equal(findServicePromises("Prześlemy kartę techniczną i pliki CAD.", [])[0].issue, "szkic obiecuje przesłanie dokumentów bez potwierdzenia w bazie wiedzy");
+  assert.equal(findServicePromises("Oferujemy bezpłatne doradztwo techniczne.", [])[0].issue, "szkic obiecuje bezpłatne doradztwo bez potwierdzenia w bazie wiedzy");
 });

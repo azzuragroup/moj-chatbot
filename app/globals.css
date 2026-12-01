@@ -2106,3 +2106,12 @@ a.badge:hover {
 .mission-run-open {
   border-color: var(--azzura-blue);
 }
+
+.triage-spam {
+  margin: 8px 0 0;
+  padding: 10px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--disabled-bg);
+  color: var(--disabled-text);
+  font-weight: 600;
+}
