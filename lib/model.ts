@@ -31,6 +31,17 @@ export function getChatModel() {
 }
 
 /**
+ * Model porannego briefingu: zmienna OPENROUTER_BRIEFING_MODEL, a gdy jej nie ma – model rozmowy
+ * (OPENROUTER_MODEL). Albo null, gdy brakuje konfiguracji.
+ */
+export function getBriefingModel() {
+  const key = apiKey();
+  const modelId = process.env.OPENROUTER_BRIEFING_MODEL?.trim() || process.env.OPENROUTER_MODEL?.trim();
+  if (!key || !modelId) return null;
+  return createOpenRouter({ apiKey: key }).chat(modelId);
+}
+
+/**
  * Wyszukiwanie w internecie – jedna definicja dla czatu i misji. Wyszukiwanie wykonuje
  * OpenRouter po swojej stronie (server tool); znalezione strony wracają jako źródła (sources).
  */
