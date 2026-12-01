@@ -21,6 +21,14 @@ const fmtDate = (iso: string) =>
 
 const TRIGGER_LABEL: Record<string, string> = { cron: "cron", "ręcznie": "ręcznie", webhook: "webhook" };
 
+/** Status wpisu: ok / częściowy / błąd (oraz „w toku”, gdy notatka z webhooka jeszcze powstaje). */
+const STATUS_CLASS: Record<string, string> = {
+  ok: "status-ok",
+  "częściowy": "status-partial",
+  "błąd": "status-error",
+  "w toku": "status-pending",
+};
+
 /** Linki w treści (z kanału RSS) jako klikalne odnośniki; reszta to zwykły tekst. */
 function Content({ text }: { text: string }) {
   const parts = text.split(/(https?:\/\/[^\s]+)/g);
@@ -65,8 +73,13 @@ export default async function BriefingsPage() {
             <li key={b.id} className="card briefing-item">
               <div className="briefing-meta">
                 <time dateTime={b.created_at}>{fmtDate(b.created_at)}</time>
-                <span className="badge">{TRIGGER_LABEL[b.trigger_type] ?? b.trigger_type}</span>
-                {b.status !== "ok" && <span className="badge">{b.status}</span>}
+                <span className="badge" title="Wyzwalacz">
+                  {TRIGGER_LABEL[b.trigger_type] ?? b.trigger_type}
+                </span>
+                <span className={`status-badge ${STATUS_CLASS[b.status] ?? "status-pending"}`}>
+                  <span className="visually-hidden">Status: </span>
+                  {b.status}
+                </span>
               </div>
               <Content text={b.content} />
             </li>

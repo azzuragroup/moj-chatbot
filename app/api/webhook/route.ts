@@ -10,6 +10,7 @@ export const maxDuration = 60;
  * Endpoint dla automatu: najpierw sekret z nagłówka Authorization („Bearer ” + WEBHOOK_SECRET),
  * a nie zalogowana osoba. Kolejność: 401 → rozmiar i kształt danych (413/400) → model → zapis.
  * Agent niczego nie wysyła na zewnątrz – reakcja to notatka dla człowieka.
+ * To samo event_id drugi raz: 200 z „powtorka: true” i numerem istniejącego wpisu, bez modelu.
  */
 export async function POST(req: Request) {
   if (!hasValidBearer(req.headers.get("authorization"), process.env.WEBHOOK_SECRET)) {
@@ -31,5 +32,16 @@ export async function POST(req: Request) {
 
   const result = await handleWebhookEvent(parsed.event);
   if (!result.ok) return Response.json({ ok: false, message: result.message }, { status: result.status });
-  return Response.json({ ok: true, duplikat: result.duplicate ?? false, briefing: result.briefing });
+  if (result.repeat) {
+    // Powtórka: bez modelu i bez nowego wpisu. 200, żeby nadawca nie ponawiał zdarzenia w kółko.
+    const { id, status } = result.briefing;
+    return Response.json({
+      ok: true,
+      powtorka: true,
+      wpis: id,
+      message: `Powtórka: zdarzenie ${parsed.event.event_id} już było – wpis nr ${id}${status === "w toku" ? " (notatka w przygotowaniu)" : ""}. Nie utworzono nowego wpisu.`,
+      briefing: result.briefing,
+    });
+  }
+  return Response.json({ ok: true, powtorka: false, wpis: result.briefing.id, briefing: result.briefing });
 }

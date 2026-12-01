@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { getNews, latestNews, newsFeedUrl, parseNewsRss } from "../lib/news.ts";
-import { BRIEFING_NEWS_TOPIC, buildBriefingPrompt, checkSummary, formatBriefing, hasAnyData, missingParts } from "../lib/briefingCore.ts";
+import { BRIEFING_NEWS_TOPIC, briefingStatus, buildBriefingPrompt, checkSummary, formatBriefing, formatBriefingError, hasAnyData, missingParts, parseSimulatedOutages, simulatedOutageMessage } from "../lib/briefingCore.ts";
 import { hasValidBearer } from "../lib/automationAuth.ts";
 
 const NOW = new Date("2026-12-01T06:00:00Z");
@@ -129,4 +129,33 @@ test("sekret automatu: tylko „Bearer ” + sekret, brak zmiennej = odmowa", ()
   assert.equal(hasValidBearer(null, "abc123"), false);
   assert.equal(hasValidBearer("Bearer ", ""), false);
   assert.equal(hasValidBearer("Bearer undefined", undefined), false);
+});
+
+test("status: ok, częściowy (źródło nie odpowiada) i błąd (żadne źródło)", () => {
+  assert.equal(briefingStatus(FULL), "ok");
+  const noRates = { ...FULL, waluty: [{ blad: simulatedOutageMessage("kursy"), pobrano: "" }, { blad: simulatedOutageMessage("kursy"), pobrano: "" }] };
+  assert.equal(briefingStatus(noRates), "częściowy");
+  assert.match(formatBriefing("Zdanie.", noRates), /^Poranny briefing \(częściowy\) – /);
+  assert.match(formatBriefing("Zdanie.", noRates), /Kurs EUR: Źródło kursy \(NBP\) nie odpowiada \(symulowana awaria/);
+  // Brak wiadomości na temat to nie awaria źródła.
+  assert.equal(briefingStatus({ ...FULL, prasowka: { ...NEWS, wiadomosci: [] } }), "ok");
+  const none = {
+    ...FULL,
+    pogoda: { blad: "Open-Meteo nie odpowiada.", pobrano: "" },
+    waluty: [{ blad: "x", pobrano: "" }, { blad: "x", pobrano: "" }],
+    prasowka: { temat: "t", blad: "Google News nie odpowiada.", pobrano: "" },
+  };
+  assert.equal(briefingStatus(none), "błąd");
+  const err = formatBriefingError(none);
+  assert.match(err, /Briefing nie powstał/);
+  assert.match(err, /Przyczyny:\n- Pogoda dla miasta Rzeszów: Open-Meteo nie odpowiada\./);
+});
+
+test("symulowana awaria: nazwy źródeł z nagłówka", () => {
+  assert.deepEqual(parseSimulatedOutages("kursy"), ["kursy"]);
+  assert.deepEqual(parseSimulatedOutages(" Pogoda , kursy "), ["pogoda", "kursy"]);
+  assert.deepEqual(parseSimulatedOutages("wiadomości"), ["wiadomosci"]);
+  assert.deepEqual(parseSimulatedOutages("wszystko"), ["pogoda", "kursy", "wiadomosci"]);
+  assert.deepEqual(parseSimulatedOutages("baza,xyz"), []);
+  assert.deepEqual(parseSimulatedOutages(null), []);
 });

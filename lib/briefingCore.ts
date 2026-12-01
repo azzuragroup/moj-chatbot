@@ -23,6 +23,35 @@ export const BRIEFING_NEWS_LIMIT = 3;
 
 export type BriefingTrigger = "ręcznie" | "cron" | "webhook";
 
+/** ok – wszystkie źródła odpowiedziały; częściowy – część nie; błąd – żadne (bez wywołania modelu). */
+export type BriefingStatus = "ok" | "częściowy" | "błąd";
+
+/** Źródła, których awarię można zasymulować lokalnie (nagłówek x-symuluj-awarie, tylko tryb deweloperski). */
+export const SOURCE_OUTAGES = ["pogoda", "kursy", "wiadomosci"] as const;
+export type SourceOutage = (typeof SOURCE_OUTAGES)[number];
+
+const OUTAGE_NAMES: Record<SourceOutage, string> = {
+  pogoda: "pogoda (Open-Meteo)",
+  kursy: "kursy (NBP)",
+  wiadomosci: "wiadomości (Google News)",
+};
+
+/** Komunikat symulowanej awarii – briefing mówi wprost, że to test. */
+export function simulatedOutageMessage(source: SourceOutage) {
+  return `Źródło ${OUTAGE_NAMES[source]} nie odpowiada (symulowana awaria – test lokalny).`;
+}
+
+/**
+ * Lista symulowanych awarii z nagłówka, np. „kursy” albo „pogoda,kursy”; „wszystko” = wszystkie źródła.
+ * Nieznane nazwy są pomijane.
+ */
+export function parseSimulatedOutages(header: string | null | undefined): SourceOutage[] {
+  if (!header) return [];
+  const names = header.toLowerCase().split(",").map((n) => n.trim().replace("wiadomości", "wiadomosci"));
+  if (names.includes("wszystko")) return [...SOURCE_OUTAGES];
+  return SOURCE_OUTAGES.filter((source) => names.includes(source));
+}
+
 /** Dane źródłowe briefingu – zapisywane w kolumnie sources (jsonb). */
 export type BriefingSources = {
   data: string;
@@ -54,6 +83,21 @@ export function missingParts(s: BriefingSources): string[] {
     missing.push(`Wiadomości: brak wiadomości na temat „${s.prasowka.temat}” z ostatnich 7 dni.`);
   }
   return missing;
+}
+
+/** Źródła, które nie odpowiedziały (pole „blad”). Brak wiadomości na temat to nie awaria źródła. */
+export function failedSources(s: BriefingSources): string[] {
+  const failed: string[] = [];
+  if ("blad" in s.pogoda) failed.push("pogoda");
+  if (s.waluty.some((w) => "blad" in w)) failed.push("kursy");
+  if ("blad" in s.prasowka) failed.push("wiadomości");
+  return failed;
+}
+
+/** Status briefingu: błąd, gdy nie ma z czego go zrobić; częściowy, gdy któreś źródło nie odpowiedziało. */
+export function briefingStatus(s: BriefingSources): BriefingStatus {
+  if (!hasAnyData(s)) return "błąd";
+  return failedSources(s).length > 0 ? "częściowy" : "ok";
 }
 
 /** Czy jest z czego zrobić briefing (choć jedno źródło odpowiedziało). */
@@ -132,7 +176,8 @@ function newsLines(items: NewsItem[]) {
 
 /** Pełna treść briefingu: podsumowanie modelu, braki i wiadomości z linkami z kanału RSS. */
 export function formatBriefing(summary: string, s: BriefingSources): string {
-  const parts = [`Poranny briefing – ${plDate(s.data, true)}`, "", summary];
+  const partial = briefingStatus(s) === "częściowy";
+  const parts = [`Poranny briefing${partial ? " (częściowy)" : ""} – ${plDate(s.data, true)}`, "", summary];
 
   const missing = missingParts(s);
   if (missing.length > 0) parts.push("", "Czego brakuje:", ...missing.map((m) => `- ${m}`));
@@ -141,4 +186,16 @@ export function formatBriefing(summary: string, s: BriefingSources): string {
     parts.push("", `Wiadomości: ${s.prasowka.temat}`, ...newsLines(s.prasowka.wiadomosci));
   }
   return parts.join("\n");
+}
+
+/** Treść wpisu ze statusem „błąd”: żadne źródło nie dało danych, więc model nie był wywołany. */
+export function formatBriefingError(s: BriefingSources): string {
+  return [
+    `Poranny briefing – ${plDate(s.data, true)}`,
+    "",
+    "Briefing nie powstał: żadne źródło nie dało danych, więc podsumowanie nie zostało przygotowane.",
+    "",
+    "Przyczyny:",
+    ...missingParts(s).map((m) => `- ${m}`),
+  ].join("\n");
 }

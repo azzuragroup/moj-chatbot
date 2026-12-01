@@ -2663,3 +2663,46 @@ body.nav-open {
     transition: none;
   }
 }
+
+/* Status wpisu na /briefings: ok / częściowy / błąd / w toku (kolory jak priorytety w triage). */
+.status-badge {
+  display: inline-flex;
+  align-items: center;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+  padding: 5px 10px;
+  border-radius: 999px;
+}
+
+.status-ok {
+  background: var(--priority-low-bg);
+  color: var(--priority-low-text);
+}
+
+.status-partial {
+  background: var(--priority-medium-bg);
+  color: var(--priority-medium-text);
+}
+
+.status-error {
+  background: var(--priority-high-bg);
+  color: var(--priority-high-text);
+}
+
+.status-pending {
+  background: var(--disabled-bg);
+  color: var(--disabled-text);
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}

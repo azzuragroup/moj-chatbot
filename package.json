@@ -9,7 +9,10 @@
     "test": "node --test tests/",
     "briefing:test": "node scripts/briefing-test.mjs",
     "briefing:prod": "node scripts/briefing-test.mjs --prod",
-    "webhook:test": "node scripts/webhook-test.mjs"
+    "webhook:test": "node scripts/webhook-test.mjs",
+    "webhook:test:bad-secret": "node scripts/webhook-checks.mjs bad-secret",
+    "webhook:test:bad-data": "node scripts/webhook-checks.mjs bad-data",
+    "webhook:test:twice": "node scripts/webhook-checks.mjs twice"
   },
   "dependencies": {
     "@ai-sdk/react": "^4.0.161",

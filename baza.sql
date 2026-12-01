@@ -8,3 +8,18 @@ create table if not exists public.briefings (
 );
 alter table public.briefings enable row level security;
 grant all on table public.briefings to service_role;
+
+-- Ochrona przed powtórką zdarzeń z webhooka: jedno event_id = najwyżej jeden wpis.
+-- Briefingi z crona i ręczne mają event_id = null (unikalny indeks dopuszcza wiele wartości null).
+alter table public.briefings add column if not exists event_id text;
+create unique index if not exists briefings_event_id_key on public.briefings (event_id);
+
+-- Jednorazowo: uzupełnienie event_id we wpisie z evt-101 zapisanym przed dodaniem kolumny
+-- (event_id był wtedy tylko w kolumnie sources). Bierze najstarszy taki wpis.
+update public.briefings
+set event_id = 'evt-101'
+where id = (
+  select min(id) from public.briefings
+  where trigger_type = 'webhook' and event_id is null and sources->>'event_id' = 'evt-101'
+)
+and not exists (select 1 from public.briefings where event_id = 'evt-101');

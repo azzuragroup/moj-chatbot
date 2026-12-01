@@ -14,12 +14,16 @@ import {
   BRIEFING_CURRENCIES,
   BRIEFING_NEWS_LIMIT,
   BRIEFING_NEWS_TOPIC,
+  briefingStatus,
   buildBriefingPrompt,
   checkSummary,
   formatBriefing,
-  hasAnyData,
+  formatBriefingError,
+  simulatedOutageMessage,
   type BriefingSources,
+  type BriefingStatus,
   type BriefingTrigger,
+  type SourceOutage,
 } from "./briefingCore";
 
 /**
@@ -36,11 +40,13 @@ export type Briefing = {
   status: string;
   trigger_type: string;
   sources: BriefingSources | Record<string, unknown> | null;
+  event_id: string | null;
 };
 
+/** briefing przy błędzie: zapisany wpis ze statusem „błąd” (żadne źródło nie odpowiedziało). */
 export type BriefingOutcome =
   | { ok: true; briefing: Briefing }
-  | { ok: false; status: number; message: string };
+  | { ok: false; status: number; message: string; briefing?: Briefing };
 
 /** Nazwy brakujących zmiennych (bez wartości). */
 export function missingBriefingEnv(): string[] {
@@ -50,12 +56,17 @@ export function missingBriefingEnv(): string[] {
   return missing;
 }
 
-/** Dane z trzech źródeł naraz. Żadna z tych funkcji nie rzuca błędu – braki opisuje pole „blad”. */
-async function collectSources(now: Date): Promise<BriefingSources> {
+/**
+ * Dane z trzech źródeł naraz. Żadna z tych funkcji nie rzuca błędu – braki opisuje pole „blad”.
+ * Źródło z listy outages nie jest pytane – zwraca symulowaną awarię (tylko do testów lokalnych).
+ */
+async function collectSources(now: Date, outages: SourceOutage[]): Promise<BriefingSources> {
+  const pobrano = now.toISOString();
+  const down = (source: SourceOutage) => (outages.includes(source) ? { blad: simulatedOutageMessage(source), pobrano } : null);
   const [pogoda, waluty, prasowka] = await Promise.all([
-    getWeather(BRIEFING_CITY, fetch, () => now, warsawToday(now)),
-    Promise.all(BRIEFING_CURRENCIES.map((code) => getCurrency(code))),
-    getNews(BRIEFING_NEWS_TOPIC, BRIEFING_NEWS_LIMIT, fetch, () => now),
+    down("pogoda") ?? getWeather(BRIEFING_CITY, fetch, () => now, warsawToday(now)),
+    Promise.all(BRIEFING_CURRENCIES.map((code) => down("kursy") ?? getCurrency(code))),
+    down("wiadomosci") ? { temat: BRIEFING_NEWS_TOPIC, ...down("wiadomosci")! } : getNews(BRIEFING_NEWS_TOPIC, BRIEFING_NEWS_LIMIT, fetch, () => now),
   ]);
   return { data: now.toISOString(), pogoda, waluty, prasowka };
 }
@@ -103,41 +114,65 @@ async function writeSummary(sources: BriefingSources): Promise<{ ok: true; text:
 /**
  * Tworzy poranny briefing: pogoda i kursy (te same funkcje co narzędzia agenta, ale bez
  * rozmowy), prasówka z Google News, podsumowanie modelu i zapis w tabeli briefings.
- * Gdy briefing nie powstanie, niczego nie zapisuje i zwraca błąd po polsku. Nigdy nie rzuca.
+ * - wszystkie źródła odpowiedziały → status „ok”;
+ * - część źródeł nie odpowiedziała → briefing z tego, co jest, status „częściowy” i lista braków;
+ * - żadne źródło → wiersz ze statusem „błąd” i opisem przyczyn, bez wywołania modelu;
+ * - model zawiódł → nic nie zapisuje i zwraca błąd po polsku.
+ * outages: symulowane awarie źródeł (tylko tryb deweloperski – pilnuje tego endpoint). Nigdy nie rzuca.
  */
-export async function createBriefing(trigger: BriefingTrigger): Promise<BriefingOutcome> {
+export async function createBriefing(trigger: BriefingTrigger, outages: SourceOutage[] = []): Promise<BriefingOutcome> {
   const missing = missingBriefingEnv();
   if (missing.length > 0) {
     return { ok: false, status: 500, message: `Brak konfiguracji serwera: uzupełnij ${missing.join(", ")}.` };
   }
 
-  const sources = await collectSources(new Date());
-  if (!hasAnyData(sources)) {
+  const sources = await collectSources(new Date(), outages);
+  const status = briefingStatus(sources);
+
+  if (status === "błąd") {
+    const saved = await saveBriefing(formatBriefingError(sources), trigger, sources, "błąd");
+    if (!saved.ok) return saved;
     return {
       ok: false,
       status: 502,
-      message: "Żadne źródło nie odpowiedziało (pogoda, kursy NBP, Google News). Briefing nie powstał – spróbuj później.",
+      message: `Żadne źródło nie odpowiedziało (pogoda, kursy NBP, Google News). Zapisano wpis nr ${saved.briefing.id} ze statusem „błąd” – bez wywołania modelu.`,
+      briefing: saved.briefing,
     };
   }
 
   const summary = await writeSummary(sources);
   if (!summary.ok) return { ok: false, status: 502, message: summary.message };
 
-  return saveBriefing(formatBriefing(summary.text, sources), trigger, sources);
+  return saveBriefing(formatBriefing(summary.text, sources), trigger, sources, status);
 }
 
-const COLUMNS = "id, created_at, content, status, trigger_type, sources";
+const COLUMNS = "id, created_at, content, status, trigger_type, sources, event_id";
+
+/** Status wpisu z webhooka, zanim model skończy notatkę. */
+export const PENDING_STATUS = "w toku";
+const PENDING_CONTENT = "Notatka w przygotowaniu…";
+/** Wpis „w toku” starszy niż limit endpointu (60 s) z zapasem = przerwane wywołanie, można je powtórzyć. */
+const STALE_PENDING_MS = 2 * 60_000;
+/** Kod Postgres: naruszenie unikalności (indeks briefings_event_id_key). */
+const UNIQUE_VIOLATION = "23505";
+
+const NO_DB = { ok: false as const, status: 500, message: "Brak konfiguracji serwera: uzupełnij SUPABASE_URL, SUPABASE_SECRET_KEY." };
 
 /**
- * Zapis w tabeli briefings ze statusem „ok”. Świadomy wyjątek: klucz secret (zob. AGENTS.md),
+ * Zapis w tabeli briefings. Świadomy wyjątek: klucz secret (zob. AGENTS.md),
  * bo briefing i notatki z webhooka są wspólne i tworzy je automat bez zalogowanej osoby.
  */
-export async function saveBriefing(content: string, trigger: BriefingTrigger, sources: unknown): Promise<BriefingOutcome> {
+export async function saveBriefing(
+  content: string,
+  trigger: BriefingTrigger,
+  sources: unknown,
+  status: BriefingStatus = "ok",
+): Promise<BriefingOutcome> {
   const db = getSupabase();
-  if (!db) return { ok: false, status: 500, message: "Brak konfiguracji serwera: uzupełnij SUPABASE_URL, SUPABASE_SECRET_KEY." };
+  if (!db) return NO_DB;
   const { data, error } = await db
     .from("briefings")
-    .insert({ content, status: "ok", trigger_type: trigger, sources })
+    .insert({ content, status, trigger_type: trigger, sources })
     .select(COLUMNS)
     .single();
   if (error || !data) {
@@ -147,18 +182,15 @@ export async function saveBriefing(content: string, trigger: BriefingTrigger, so
   return { ok: true, briefing: data as Briefing };
 }
 
-/** Notatka z webhooka o tym samym event_id, jeśli już jest (ponowne doręczenie zdarzenia). */
-export async function findWebhookBriefing(eventId: string): Promise<Briefing | null | "error"> {
+export type WebhookClaim =
+  | { kind: "claimed"; briefing: Briefing }
+  | { kind: "duplicate"; briefing: Briefing }
+  | { kind: "error"; message: string };
+
+async function findByEventId(eventId: string): Promise<Briefing | null | "error"> {
   const db = getSupabase();
   if (!db) return "error";
-  const { data, error } = await db
-    .from("briefings")
-    .select(COLUMNS)
-    .eq("trigger_type", "webhook")
-    .eq("sources->>event_id", eventId)
-    .order("created_at", { ascending: true })
-    .limit(1)
-    .maybeSingle();
+  const { data, error } = await db.from("briefings").select(COLUMNS).eq("event_id", eventId).maybeSingle();
   if (error) {
     console.error("[briefings] szukanie zdarzenia", error.code, error.message);
     return "error";
@@ -167,10 +199,68 @@ export async function findWebhookBriefing(eventId: string): Promise<Briefing | n
 }
 
 /**
+ * Rezerwuje event_id, ZANIM wywołamy model: wstawia wpis „w toku” z event_id.
+ * Unikalny indeks briefings_event_id_key przepuszcza tylko jeden taki wpis, więc z dwóch
+ * jednoczesnych, identycznych zdarzeń tylko jedno dostaje „claimed” (i jedno wywołanie modelu),
+ * a drugie – „duplicate” z numerem istniejącego wpisu. Wpis „w toku” starszy niż 2 minuty
+ * to przerwane wywołanie (np. limit czasu na Vercel) – usuwamy go i rezerwujemy jeszcze raz.
+ */
+export async function claimWebhookEvent(eventId: string, sources: unknown): Promise<WebhookClaim> {
+  const db = getSupabase();
+  if (!db) return { kind: "error", message: NO_DB.message };
+
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    const { data, error } = await db
+      .from("briefings")
+      .insert({ content: PENDING_CONTENT, status: PENDING_STATUS, trigger_type: "webhook", sources, event_id: eventId })
+      .select(COLUMNS)
+      .single();
+    if (!error && data) return { kind: "claimed", briefing: data as Briefing };
+    if (error?.code !== UNIQUE_VIOLATION) {
+      console.error("[briefings] rezerwacja zdarzenia", error?.code, error?.message);
+      return { kind: "error", message: "Nie udało się zapisać zdarzenia w bazie. Spróbuj ponownie." };
+    }
+
+    const existing = await findByEventId(eventId);
+    if (existing === "error") return { kind: "error", message: "Nie udało się sprawdzić w bazie, czy to zdarzenie już było." };
+    if (!existing) continue; // wpis zniknął w międzyczasie (zwolniona rezerwacja) – próbujemy jeszcze raz
+    const stale = existing.status === PENDING_STATUS && Date.now() - Date.parse(existing.created_at) > STALE_PENDING_MS;
+    if (!stale || attempt === 2) return { kind: "duplicate", briefing: existing };
+    await db.from("briefings").delete().eq("id", existing.id).eq("status", PENDING_STATUS);
+  }
+  return { kind: "error", message: "Nie udało się zarezerwować zdarzenia. Spróbuj ponownie." };
+}
+
+/** Uzupełnia zarezerwowany wpis gotową notatką (status „ok”). */
+export async function completeWebhookEvent(id: number, content: string): Promise<BriefingOutcome> {
+  const db = getSupabase();
+  if (!db) return NO_DB;
+  const { data, error } = await db
+    .from("briefings")
+    .update({ content, status: "ok" })
+    .eq("id", id)
+    .select(COLUMNS)
+    .single();
+  if (error || !data) {
+    console.error("[briefings] zapis notatki", error?.code, error?.message);
+    return { ok: false, status: 500, message: "Notatka powstała, ale nie udało się zapisać jej w bazie. Spróbuj ponownie." };
+  }
+  return { ok: true, briefing: data as Briefing };
+}
+
+/** Zwalnia rezerwację, gdy notatka nie powstała – nie zostaje żaden wpis, a zdarzenie można wysłać ponownie. */
+export async function releaseWebhookEvent(id: number): Promise<void> {
+  const db = getSupabase();
+  if (!db) return;
+  const { error } = await db.from("briefings").delete().eq("id", id).eq("status", PENDING_STATUS);
+  if (error) console.error("[briefings] zwolnienie rezerwacji", error.code, error.message);
+}
+
+/**
  * Ostatnie raporty (najnowsze na górze) – dla strony /briefings. Wołać dopiero po sprawdzeniu,
  * że ktoś jest zalogowany: raporty są wspólne, a klucz secret omija RLS.
  */
-export async function listBriefings(limit = 20): Promise<Omit<Briefing, "sources">[] | null> {
+export async function listBriefings(limit = 20): Promise<Omit<Briefing, "sources" | "event_id">[] | null> {
   const db = getSupabase();
   if (!db) return null;
   const { data, error } = await db
@@ -182,5 +272,5 @@ export async function listBriefings(limit = 20): Promise<Omit<Briefing, "sources
     console.error("[briefings] odczyt", error.code, error.message);
     return null;
   }
-  return data as Omit<Briefing, "sources">[];
+  return data as Omit<Briefing, "sources" | "event_id">[];
 }

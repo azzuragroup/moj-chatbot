@@ -1,5 +1,6 @@
 import { hasValidBearer } from "@/lib/automationAuth";
 import { createBriefing } from "@/lib/briefing";
+import { parseSimulatedOutages } from "@/lib/briefingCore";
 
 /** Tak jak pozostałe endpointy, które wywołują model. */
 export const maxDuration = 60;
@@ -24,9 +25,13 @@ export async function GET(req: Request) {
   // Vercel Cron dodaje nagłówek x-vercel-cron-schedule. Bez niego to wywołanie ręczne
   // (np. npm run briefing:test / briefing:prod). Nagłówek służy tylko do opisu – dostępu pilnuje sekret.
   const trigger = req.headers.has("x-vercel-cron-schedule") ? "cron" : "ręcznie";
-  const result = await createBriefing(trigger);
+  // Symulowana awaria źródła (np. „kursy”) – tylko w trybie deweloperskim (npm run dev).
+  // Na produkcji (Vercel, next start) NODE_ENV to „production”, więc nagłówek jest ignorowany.
+  const outages =
+    process.env.NODE_ENV === "development" ? parseSimulatedOutages(req.headers.get("x-symuluj-awarie")) : [];
+  const result = await createBriefing(trigger, outages);
   if (!result.ok) {
-    return Response.json({ ok: false, message: result.message }, { status: result.status });
+    return Response.json({ ok: false, message: result.message, briefing: result.briefing ?? null }, { status: result.status });
   }
   return Response.json({ ok: true, briefing: result.briefing });
 }

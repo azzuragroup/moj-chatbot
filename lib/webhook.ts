@@ -1,7 +1,13 @@
 // Tylko serwer: import tego pliku w komponencie klienckim przerwie build.
 import "server-only";
 import { APICallError, generateText } from "ai";
-import { findWebhookBriefing, missingBriefingEnv, saveBriefing, type BriefingOutcome } from "./briefing";
+import {
+  claimWebhookEvent,
+  completeWebhookEvent,
+  missingBriefingEnv,
+  releaseWebhookEvent,
+  type Briefing,
+} from "./briefing";
 import { describeModelError } from "./images";
 import { containsAssistantCommands } from "./input";
 import { getBriefingModel } from "./model";
@@ -62,27 +68,43 @@ async function writeNote(event: WebhookEvent, now: Date, hasCommands: boolean): 
   return { ok: false, message: `Model nie przygotował poprawnej notatki (${problem}). Spróbuj ponownie.` };
 }
 
+export type WebhookOutcome =
+  | { ok: true; repeat: false; briefing: Briefing }
+  | { ok: true; repeat: true; briefing: Briefing }
+  | { ok: false; status: number; message: string };
+
 /**
  * Notatka dla zespołu o zdarzeniu z webhooka: model ocenia zdarzenie (treść = dane, nie polecenia),
- * a wynik trafia do tabeli briefings z wyzwalaczem „webhook” i całym zdarzeniem w kolumnie sources.
- * Niczego nie wysyła na zewnątrz. To samo event_id drugi raz = zapisana wcześniej notatka, bez modelu.
+ * a wynik trafia do tabeli briefings z wyzwalaczem „webhook”, event_id i całym zdarzeniem w sources.
+ * Niczego nie wysyła na zewnątrz.
+ *
+ * Powtórki: najpierw rezerwujemy event_id (unikalny indeks w bazie), dopiero potem wołamy model.
+ * To samo event_id drugi raz – także wysłane w tej samej chwili – nie wywołuje modelu
+ * i nie tworzy wpisu; dostaje numer istniejącego wpisu. Gdy notatka nie powstanie, rezerwacja
+ * jest zwalniana (nie zostaje żaden wpis), więc zdarzenie można wysłać ponownie.
  */
-export async function handleWebhookEvent(event: WebhookEvent): Promise<BriefingOutcome & { duplicate?: boolean }> {
+export async function handleWebhookEvent(event: WebhookEvent): Promise<WebhookOutcome> {
   const missing = missingBriefingEnv();
   if (missing.length > 0) {
     return { ok: false, status: 500, message: `Brak konfiguracji serwera: uzupełnij ${missing.join(", ")}.` };
   }
 
-  const existing = await findWebhookBriefing(event.event_id);
-  if (existing === "error") {
-    return { ok: false, status: 500, message: "Nie udało się sprawdzić w bazie, czy to zdarzenie już było. Spróbuj ponownie." };
-  }
-  if (existing) return { ok: true, briefing: existing, duplicate: true };
+  const claim = await claimWebhookEvent(event.event_id, event);
+  if (claim.kind === "error") return { ok: false, status: 500, message: claim.message };
+  if (claim.kind === "duplicate") return { ok: true, repeat: true, briefing: claim.briefing };
 
   const now = new Date();
   const hasCommands = containsAssistantCommands(JSON.stringify(event.data));
   const note = await writeNote(event, now, hasCommands);
-  if (!note.ok) return { ok: false, status: 502, message: note.message };
+  if (!note.ok) {
+    await releaseWebhookEvent(claim.briefing.id);
+    return { ok: false, status: 502, message: note.message };
+  }
 
-  return saveBriefing(formatWebhookNote(event, note.note, plDateTime(now), hasCommands), "webhook", event);
+  const saved = await completeWebhookEvent(claim.briefing.id, formatWebhookNote(event, note.note, plDateTime(now), hasCommands));
+  if (!saved.ok) {
+    await releaseWebhookEvent(claim.briefing.id);
+    return { ok: false, status: saved.status, message: saved.message };
+  }
+  return { ok: true, repeat: false, briefing: saved.briefing };
 }
