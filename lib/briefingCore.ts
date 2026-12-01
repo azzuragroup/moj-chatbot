@@ -18,7 +18,7 @@ export const BRIEFING_CITY = "Rzeszów";
 /** Waluty z kursem średnim NBP. */
 export const BRIEFING_CURRENCIES = ["EUR", "USD"] as const;
 /** Temat prasówki z Google News. */
-export const BRIEFING_NEWS_TOPIC = "rynek materiałów budowlanych";
+export const BRIEFING_NEWS_TOPIC = "materiały budowlane Polska";
 export const BRIEFING_NEWS_LIMIT = 3;
 
 export type BriefingTrigger = "ręcznie" | "cron" | "webhook";

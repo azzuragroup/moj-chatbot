@@ -17,5 +17,5 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 Dwa świadome wyjątki:
 
-1. **Tabela `briefings` korzysta z klucza secret** (`getSupabase()` w `lib/supabase.ts`). Briefing jest wspólny i tworzy go harmonogram, który nie ma zalogowanej osoby. RLS jest włączony bez polityk, więc tabelę zapisuje i czyta tylko serwer.
+1. **Tabela `briefings` korzysta z klucza secret** (`getSupabase()` w `lib/supabase.ts`). Briefingi i notatki z webhooka są wspólne i tworzy je automat, który nie ma zalogowanej osoby. RLS jest włączony bez polityk, więc tabelę zapisuje i czyta tylko serwer. Strona `/briefings` czyta ją dopiero po sprawdzeniu zalogowanej osoby (`getCurrentUser()`).
 2. **Endpointy dla automatu (cron, webhook) sprawdzają sekret zamiast zalogowanej osoby**: nagłówek `Authorization: Bearer <sekret>` (`CRON_SECRET`, `WEBHOOK_SECRET`, funkcja `hasValidBearer()` w `lib/automationAuth.ts`). Brak zmiennej albo zły nagłówek: 401, zanim wywołamy model.

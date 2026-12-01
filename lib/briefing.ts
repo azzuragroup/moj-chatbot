@@ -35,7 +35,7 @@ export type Briefing = {
   content: string;
   status: string;
   trigger_type: string;
-  sources: BriefingSources | null;
+  sources: BriefingSources | Record<string, unknown> | null;
 };
 
 export type BriefingOutcome =
@@ -123,18 +123,64 @@ export async function createBriefing(trigger: BriefingTrigger): Promise<Briefing
   const summary = await writeSummary(sources);
   if (!summary.ok) return { ok: false, status: 502, message: summary.message };
 
+  return saveBriefing(formatBriefing(summary.text, sources), trigger, sources);
+}
+
+const COLUMNS = "id, created_at, content, status, trigger_type, sources";
+
+/**
+ * Zapis w tabeli briefings ze statusem „ok”. Świadomy wyjątek: klucz secret (zob. AGENTS.md),
+ * bo briefing i notatki z webhooka są wspólne i tworzy je automat bez zalogowanej osoby.
+ */
+export async function saveBriefing(content: string, trigger: BriefingTrigger, sources: unknown): Promise<BriefingOutcome> {
   const db = getSupabase();
   if (!db) return { ok: false, status: 500, message: "Brak konfiguracji serwera: uzupełnij SUPABASE_URL, SUPABASE_SECRET_KEY." };
-
-  // Tabela briefings: świadomy wyjątek – zapis kluczem secret (zob. AGENTS.md).
   const { data, error } = await db
     .from("briefings")
-    .insert({ content: formatBriefing(summary.text, sources), status: "ok", trigger_type: trigger, sources })
-    .select("id, created_at, content, status, trigger_type, sources")
+    .insert({ content, status: "ok", trigger_type: trigger, sources })
+    .select(COLUMNS)
     .single();
   if (error || !data) {
-    console.error("[briefing] zapis w bazie", error?.code, error?.message);
-    return { ok: false, status: 500, message: "Briefing powstał, ale nie udało się zapisać go w bazie. Spróbuj ponownie." };
+    console.error("[briefings] zapis w bazie", error?.code, error?.message);
+    return { ok: false, status: 500, message: "Raport powstał, ale nie udało się zapisać go w bazie. Spróbuj ponownie." };
   }
   return { ok: true, briefing: data as Briefing };
+}
+
+/** Notatka z webhooka o tym samym event_id, jeśli już jest (ponowne doręczenie zdarzenia). */
+export async function findWebhookBriefing(eventId: string): Promise<Briefing | null | "error"> {
+  const db = getSupabase();
+  if (!db) return "error";
+  const { data, error } = await db
+    .from("briefings")
+    .select(COLUMNS)
+    .eq("trigger_type", "webhook")
+    .eq("sources->>event_id", eventId)
+    .order("created_at", { ascending: true })
+    .limit(1)
+    .maybeSingle();
+  if (error) {
+    console.error("[briefings] szukanie zdarzenia", error.code, error.message);
+    return "error";
+  }
+  return (data as Briefing | null) ?? null;
+}
+
+/**
+ * Ostatnie raporty (najnowsze na górze) – dla strony /briefings. Wołać dopiero po sprawdzeniu,
+ * że ktoś jest zalogowany: raporty są wspólne, a klucz secret omija RLS.
+ */
+export async function listBriefings(limit = 20): Promise<Omit<Briefing, "sources">[] | null> {
+  const db = getSupabase();
+  if (!db) return null;
+  const { data, error } = await db
+    .from("briefings")
+    .select("id, created_at, content, status, trigger_type")
+    .order("created_at", { ascending: false })
+    .limit(limit);
+  if (error) {
+    console.error("[briefings] odczyt", error.code, error.message);
+    return null;
+  }
+  return data as Omit<Briefing, "sources">[];
 }
