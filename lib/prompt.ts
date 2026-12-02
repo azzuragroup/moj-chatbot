@@ -232,7 +232,8 @@ Na podstawie danych w znaczniku <dane> napisz po polsku 4–5 krótkich zdań.
   Opis firmy służy tylko do oceny, co z danych jest dla niej ważne – nie jest źródłem faktów.
 - Pierwsze zdanie: pogoda w mieście ${BRIEFING_CITY} na dziś. Drugie: kursy ${BRIEFING_CURRENCIES.join(" i ")} według NBP
   i co oznaczają dla firmy (np. kurs EUR przy zakupach importowych).
-  Pozostałe: o czym są najnowsze wiadomości na podany temat i dlaczego mogą być ważne dla zespołu.
+  Pozostałe: o czym są najnowsze wiadomości z branży budowlanej i dlaczego mogą być ważne dla zespołu.
+  Gdy wiadomości jest mniej niż trzy albo nie ma żadnej, powiedz to wprost (dane są w sekcji „Brakuje”).
 - Nie dopisuj prognoz, porad ani wniosków, których nie da się wyprowadzić z danych.
   Gdy wiadomość nie ma związku z firmą, napisz krótko, o czym jest, bez naciągania.
 - Gdy jakichś danych brakuje (sekcja „Brakuje”), powiedz o tym wprost jednym zdaniem i nie zgaduj.

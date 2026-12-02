@@ -117,3 +117,136 @@ export async function getNews(
     return { temat: topic, blad: "Google News nie odpowiada (błąd sieci lub limit czasu).", pobrano: pobrano() };
   }
 }
+
+// ---------- Prasówka branżowa: kilka zapytań, bez duplikatów, z filtrem słów kluczowych ----------
+
+export type IndustryNewsResult =
+  | {
+      temat: string;
+      zapytania: string[];
+      /** Wybrane wiadomości (najnowsze trafne, najwyżej `limit`). */
+      wiadomosci: NewsItem[];
+      /** Unikalne wiadomości z ostatnich 7 dni ze wszystkich zapytań (przed filtrem). */
+      przejrzane: number;
+      /** Ile z nich przeszło filtr branżowy. */
+      trafne: number;
+      /** Ile odpadło przez filtr branżowy. */
+      odrzucone: number;
+      /** Ile odpadło, bo pochodzą z wykluczonego serwisu. */
+      wykluczone: number;
+      /** Zapytania, które nie odpowiedziały (reszta zadziałała). */
+      bledyZapytan: string[];
+      zrodlo: string;
+      pobrano: string;
+    }
+  | { temat: string; zapytania: string[]; blad: string; pobrano: string };
+
+/** Tytuł do porównań: małe litery, pojedyncze spacje, bez cudzysłowów i końcowej interpunkcji. */
+export function normalizeTitle(title: string) {
+  return title
+    .toLowerCase()
+    .replace(/[„”"'«»]/g, "")
+    .replace(/\s+/g, " ")
+    .replace(/[\s.…!?:;,–-]+$/, "")
+    .trim();
+}
+
+/** Usuwa duplikaty: ten sam tytuł (po normalizacji) albo ten sam link. Zostaje pierwsze wystąpienie. */
+export function dedupeNews(items: NewsItem[]): NewsItem[] {
+  const titles = new Set<string>();
+  const links = new Set<string>();
+  return items.filter((n) => {
+    const title = normalizeTitle(n.tytul);
+    if (titles.has(title) || links.has(n.link)) return false;
+    titles.add(title);
+    links.add(n.link);
+    return true;
+  });
+}
+
+/** Czy tytuł zawiera choć jedno słowo kluczowe (wielkość liter bez znaczenia). */
+export function matchesKeywords(title: string, keywords: readonly string[]) {
+  const t = title.toLocaleLowerCase("pl-PL");
+  return keywords.some((k) => t.includes(k.toLocaleLowerCase("pl-PL")));
+}
+
+/** Czy wiadomość pochodzi z wykluczonego serwisu (nazwa serwisu, wielkość liter bez znaczenia). */
+export function isExcludedSource(source: string, excluded: readonly string[]) {
+  const s = source.trim().toLocaleLowerCase("pl-PL");
+  return excluded.some((e) => e.trim().toLocaleLowerCase("pl-PL") === s);
+}
+
+/**
+ * Z połączonych wyników: tylko ostatnie 7 dni, bez duplikatów, od najnowszych; potem bez
+ * wykluczonych serwisów, filtr branżowy (słowa kluczowe bez słów wykluczających)
+ * i `limit` najnowszych trafnych.
+ * Nietrafionych nie dobieramy na siłę.
+ */
+export function selectIndustryNews(
+  items: NewsItem[],
+  keywords: readonly string[],
+  limit: number,
+  now: Date,
+  excludedSources: readonly string[] = [],
+  excludedWords: readonly string[] = [],
+) {
+  const recent = dedupeNews(latestNews(items, Number.MAX_SAFE_INTEGER, now));
+  const allowed = recent.filter((n) => !isExcludedSource(n.serwis, excludedSources));
+  // Trafna = ma słowo kluczowe i nie ma słowa wykluczającego (np. „pożar”).
+  const relevant = allowed.filter((n) => matchesKeywords(n.tytul, keywords) && !matchesKeywords(n.tytul, excludedWords));
+  return {
+    wiadomosci: relevant.slice(0, limit),
+    przejrzane: recent.length,
+    trafne: relevant.length,
+    odrzucone: allowed.length - relevant.length,
+    wykluczone: recent.length - allowed.length,
+  };
+}
+
+/** Jeden kanał RSS: lista wiadomości albo opis błędu. Nigdy nie rzuca. */
+async function fetchFeed(query: string, fetchFn: Fetch): Promise<NewsItem[] | { blad: string }> {
+  try {
+    const res = await fetchFn(newsFeedUrl(query), {
+      headers: { Accept: "application/rss+xml, application/xml" },
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+    if (!res.ok) return { blad: `błąd ${res.status}` };
+    const xml = await res.text();
+    if (!/<rss[\s>]/i.test(xml)) return { blad: "nieznany format odpowiedzi" };
+    return parseNewsRss(xml);
+  } catch {
+    return { blad: "błąd sieci lub limit czasu" };
+  }
+}
+
+/**
+ * Prasówka branżowa z Google News: wszystkie zapytania naraz, wyniki połączone, bez duplikatów,
+ * od najnowszych, bez wykluczonych serwisów, przefiltrowane słowami kluczowymi. Nigdy nie rzuca błędu.
+ * Błąd tylko wtedy, gdy nie odpowiedziało żadne zapytanie.
+ */
+export async function getIndustryNews(
+  label: string,
+  queries: readonly string[],
+  keywords: readonly string[],
+  limit = 3,
+  fetchFn: Fetch = fetch,
+  now: () => Date = () => new Date(),
+  excludedSources: readonly string[] = [],
+  excludedWords: readonly string[] = [],
+): Promise<IndustryNewsResult> {
+  const results = await Promise.all(queries.map((q) => fetchFeed(q, fetchFn)));
+  const pobrano = now().toISOString();
+  const failed = queries.filter((_, i) => !Array.isArray(results[i]));
+  if (failed.length === queries.length) {
+    return { temat: label, zapytania: [...queries], blad: "Google News nie odpowiada (żadne zapytanie się nie powiodło).", pobrano };
+  }
+  const all = results.flatMap((r) => (Array.isArray(r) ? r : []));
+  return {
+    temat: label,
+    zapytania: [...queries],
+    ...selectIndustryNews(all, keywords, limit, now(), excludedSources, excludedWords),
+    bledyZapytan: failed,
+    zrodlo: "Google News (RSS)",
+    pobrano,
+  };
+}

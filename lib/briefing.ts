@@ -4,7 +4,7 @@ import { APICallError, generateText } from "ai";
 import { getCurrency } from "./currency";
 import { describeModelError } from "./images";
 import { getBriefingModel } from "./model";
-import { getNews } from "./news";
+import { getIndustryNews } from "./news";
 import { BRIEFING_INSTRUCTIONS } from "./prompt";
 import { getSupabase } from "./supabase";
 import { warsawToday } from "./travelHelpers";
@@ -13,7 +13,11 @@ import {
   BRIEFING_CITY,
   BRIEFING_CURRENCIES,
   BRIEFING_NEWS_LIMIT,
-  BRIEFING_NEWS_TOPIC,
+  BRIEFING_NEWS_EXCLUDED_SOURCES,
+  BRIEFING_NEWS_EXCLUDED_WORDS,
+  BRIEFING_NEWS_KEYWORDS,
+  BRIEFING_NEWS_QUERIES,
+  BRIEFING_NEWS_SECTION,
   briefingStatus,
   buildBriefingPrompt,
   checkSummary,
@@ -66,7 +70,18 @@ async function collectSources(now: Date, outages: SourceOutage[]): Promise<Brief
   const [pogoda, waluty, prasowka] = await Promise.all([
     down("pogoda") ?? getWeather(BRIEFING_CITY, fetch, () => now, warsawToday(now)),
     Promise.all(BRIEFING_CURRENCIES.map((code) => down("kursy") ?? getCurrency(code))),
-    down("wiadomosci") ? { temat: BRIEFING_NEWS_TOPIC, ...down("wiadomosci")! } : getNews(BRIEFING_NEWS_TOPIC, BRIEFING_NEWS_LIMIT, fetch, () => now),
+    down("wiadomosci")
+      ? { temat: BRIEFING_NEWS_SECTION, zapytania: BRIEFING_NEWS_QUERIES, ...down("wiadomosci")! }
+      : getIndustryNews(
+          BRIEFING_NEWS_SECTION,
+          BRIEFING_NEWS_QUERIES,
+          BRIEFING_NEWS_KEYWORDS,
+          BRIEFING_NEWS_LIMIT,
+          fetch,
+          () => now,
+          BRIEFING_NEWS_EXCLUDED_SOURCES,
+          BRIEFING_NEWS_EXCLUDED_WORDS,
+        ),
   ]);
   return { data: now.toISOString(), pogoda, waluty, prasowka };
 }

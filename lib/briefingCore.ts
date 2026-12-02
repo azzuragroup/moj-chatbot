@@ -3,7 +3,7 @@
  * Pobieranie danych, model i zapis są w lib/briefing.ts.
  */
 import type { CurrencyResult } from "./currency";
-import type { NewsItem, NewsResult } from "./news";
+import type { IndustryNewsResult, NewsItem } from "./news";
 import type { WeatherResult } from "./weather";
 
 // ---------- Ustawienia briefingu: wszystko, co dotyczy firmy, zmieniasz tutaj ----------
@@ -17,8 +17,61 @@ export const BRIEFING_COMPANY =
 export const BRIEFING_CITY = "Rzeszów";
 /** Waluty z kursem średnim NBP. */
 export const BRIEFING_CURRENCIES = ["EUR", "USD"] as const;
-/** Temat prasówki z Google News. */
-export const BRIEFING_NEWS_TOPIC = "materiały budowlane Polska";
+/**
+ * Prasówka: zapytania do kanału RSS Google News (ostatnie 7 dni). Frazy w cudzysłowie = dokładne
+ * dopasowanie. Wyniki są łączone, bez duplikatów, od najnowszych.
+ */
+export const BRIEFING_NEWS_QUERIES = [
+  '"materiały budowlane"',
+  '"ceny materiałów budowlanych"',
+  '"płyty elewacyjne" OR "elewacje"',
+  '"branża budowlana"',
+];
+/**
+ * Filtr branżowy: zostaje tylko wiadomość, której tytuł zawiera choć jeden z tych fragmentów
+ * (wielkość liter bez znaczenia, „budowl” pasuje do „budowlanych”, „budowlana” itd.).
+ */
+export const BRIEFING_NEWS_KEYWORDS = [
+  "budowl",
+  "budownict",
+  "materiał",
+  "elewac",
+  "płyt",
+  "cement",
+  "beton",
+  "drewn",
+  "sklejk",
+  "poliwęglan",
+  "ognioodporn",
+  "deweloper",
+  "wykonawc",
+  "remont",
+  "mieszkaniow",
+];
+/**
+ * Słowa wykluczające: tytuł z choć jednym z tych fragmentów odpada, nawet gdy ma słowo kluczowe
+ * (np. „Pożar samochodu. Ogień objął elewację” to zdarzenie, a nie wiadomość z branży).
+ * Fragmenty jak przy słowach kluczowych: „wypadk” pasuje do „wypadku”, „zgin” do „zginął”, „zginęli”.
+ */
+export const BRIEFING_NEWS_EXCLUDED_WORDS = [
+  "pożar",
+  "wypad",
+  "policj",
+  "zgin",
+  "śmier",
+  "zmarł",
+  "ranny",
+  "kradzie",
+  "złodziej",
+  "katastrof",
+];
+/**
+ * Serwisy wykluczone z prasówki (nazwa serwisu z Google News, wielkość liter bez znaczenia).
+ * Np. serwisy zagraniczne, których tytuły przechodzą filtr słów, ale nie dotyczą rynku Azzura Group.
+ */
+export const BRIEFING_NEWS_EXCLUDED_SOURCES = ["Vietnam.vn"];
+/** Nazwa sekcji z wiadomościami w briefingu. */
+export const BRIEFING_NEWS_SECTION = "Wiadomości z branży budowlanej";
 export const BRIEFING_NEWS_LIMIT = 3;
 
 export type BriefingTrigger = "ręcznie" | "cron" | "webhook";
@@ -57,7 +110,7 @@ export type BriefingSources = {
   data: string;
   pogoda: WeatherResult;
   waluty: CurrencyResult[];
-  prasowka: NewsResult;
+  prasowka: IndustryNewsResult;
 };
 
 const plDate = (iso: string, withWeekday = false) =>
@@ -80,12 +133,21 @@ export function missingParts(s: BriefingSources): string[] {
   }
   if ("blad" in s.prasowka) missing.push(`Wiadomości: ${s.prasowka.blad}`);
   else if (s.prasowka.wiadomosci.length === 0) {
-    missing.push(`Wiadomości: brak wiadomości na temat „${s.prasowka.temat}” z ostatnich 7 dni.`);
+    missing.push("Wiadomości: brak trafnych wiadomości z branży budowlanej z ostatnich 7 dni.");
+  } else if (s.prasowka.wiadomosci.length < BRIEFING_NEWS_LIMIT) {
+    missing.push(`Wiadomości: ${newsCountLabel(s.prasowka.wiadomosci.length)} z branży budowlanej z ostatnich 7 dni (zamiast ${BRIEFING_NEWS_LIMIT}).`);
   }
   return missing;
 }
 
-/** Źródła, które nie odpowiedziały (pole „blad”). Brak wiadomości na temat to nie awaria źródła. */
+/** „Znaleziono tylko 1 trafną wiadomość” / „2 trafne wiadomości” / „5 trafnych wiadomości”. */
+export function newsCountLabel(n: number) {
+  const form =
+    n === 1 ? "trafną wiadomość" : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? "trafne wiadomości" : "trafnych wiadomości";
+  return `znaleziono tylko ${n} ${form}`;
+}
+
+/** Źródła, które nie odpowiedziały (pole „blad”). Brak trafnych wiadomości to nie awaria źródła. */
 export function failedSources(s: BriefingSources): string[] {
   const failed: string[] = [];
   if ("blad" in s.pogoda) failed.push("pogoda");
@@ -135,7 +197,7 @@ export function buildBriefingPrompt(s: BriefingSources): string {
   }
 
   if (!("blad" in s.prasowka) && s.prasowka.wiadomosci.length > 0) {
-    lines.push("", `Najnowsze wiadomości na temat „${s.prasowka.temat}”:`);
+    lines.push("", `${BRIEFING_NEWS_SECTION} (najnowsze):`);
     s.prasowka.wiadomosci.forEach((n, i) => lines.push(`${i + 1}. ${n.tytul} (${n.serwis}, ${plDate(n.data)})`));
   }
 
@@ -183,7 +245,15 @@ export function formatBriefing(summary: string, s: BriefingSources): string {
   if (missing.length > 0) parts.push("", "Czego brakuje:", ...missing.map((m) => `- ${m}`));
 
   if (!("blad" in s.prasowka) && s.prasowka.wiadomosci.length > 0) {
-    parts.push("", `Wiadomości: ${s.prasowka.temat}`, ...newsLines(s.prasowka.wiadomosci));
+    parts.push("", BRIEFING_NEWS_SECTION, ...newsLines(s.prasowka.wiadomosci));
+  }
+  if (!("blad" in s.prasowka) && typeof s.prasowka.przejrzane === "number") {
+    const p = s.prasowka;
+    parts.push(
+      "",
+      `Filtr branżowy: przejrzano ${p.przejrzane} wiadomości z ${p.zapytania.length} zapytań – ${p.trafne} trafnych, ${p.odrzucone} odrzuconych jako spoza branży` +
+        (p.wykluczone ? `, ${p.wykluczone} z wykluczonych serwisów.` : "."),
+    );
   }
   return parts.join("\n");
 }
@@ -198,4 +268,44 @@ export function formatBriefingError(s: BriefingSources): string {
     "Przyczyny:",
     ...missingParts(s).map((m) => `- ${m}`),
   ].join("\n");
+}
+
+export type BriefingBlock =
+  | { type: "text"; text: string }
+  | { type: "news"; nr: string; title: string; meta: string; url: string };
+
+/**
+ * Dzieli treść wpisu na zwykły tekst i wiadomości, żeby strona /briefings pokazała
+ * tytuł jako odnośnik zamiast długiego adresu Google News. Wiadomość to linia
+ * „1. Tytuł – Serwis, data”, a pod nią linia z samym adresem http(s).
+ */
+export function splitBriefingContent(content: string): BriefingBlock[] {
+  const lines = content.split("\n");
+  const blocks: BriefingBlock[] = [];
+  let text: string[] = [];
+  const flush = () => {
+    if (text.length) blocks.push({ type: "text", text: text.join("\n") });
+    text = [];
+  };
+  for (let i = 0; i < lines.length; i++) {
+    const item = lines[i].match(/^(\d+)\.\s+(.+)$/);
+    const url = lines[i + 1]?.trim();
+    if (item && url && /^https?:\/\/\S+$/.test(url)) {
+      flush();
+      const body = item[2];
+      const cut = body.lastIndexOf(" – ");
+      blocks.push({
+        type: "news",
+        nr: item[1],
+        title: cut > 0 ? body.slice(0, cut) : body,
+        meta: cut > 0 ? body.slice(cut + 3) : "",
+        url,
+      });
+      i++;
+    } else {
+      text.push(lines[i]);
+    }
+  }
+  flush();
+  return blocks;
 }

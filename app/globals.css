@@ -2706,3 +2706,36 @@ body.nav-open {
   white-space: nowrap;
   border: 0;
 }
+
+/* Treść wpisu: bloki tekstu i wiadomości z klikalnym tytułem. */
+.briefing-content {
+  margin: 10px 0 0;
+  white-space: normal;
+}
+
+.briefing-content .briefing-text {
+  margin: 0 0 10px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.55;
+}
+
+.briefing-content .briefing-text:empty {
+  display: none;
+}
+
+.briefing-news {
+  margin: 0 0 6px;
+  padding-left: 1.4em;
+  text-indent: -1.4em;
+  line-height: 1.5;
+}
+
+.briefing-news a {
+  font-weight: 600;
+}
+
+.briefing-news-meta {
+  color: var(--muted);
+  font-size: 0.92em;
+}

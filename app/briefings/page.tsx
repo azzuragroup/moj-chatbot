@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import AppHeader from "@/components/AppHeader";
 import { loginPath } from "@/lib/authRedirect";
 import { listBriefings } from "@/lib/briefing";
+import { splitBriefingContent } from "@/lib/briefingCore";
 import { getCurrentUser } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
@@ -29,21 +30,40 @@ const STATUS_CLASS: Record<string, string> = {
   "w toku": "status-pending",
 };
 
-/** Linki w treści (z kanału RSS) jako klikalne odnośniki; reszta to zwykły tekst. */
+/** Zwykły tekst; pojedyncze adresy w tekście (np. w starszych wpisach) też są klikalne. */
+function TextWithLinks({ text }: { text: string }) {
+  return text.split(/(https?:\/\/[^\s]+)/g).map((part, i) =>
+    /^https?:\/\//.test(part) ? (
+      <a key={i} href={part} target="_blank" rel="noopener noreferrer">
+        {part}
+      </a>
+    ) : (
+      part
+    ),
+  );
+}
+
+/** Treść wpisu: wiadomości jako klikalne tytuły (nowa karta) zamiast długich adresów Google News. */
 function Content({ text }: { text: string }) {
-  const parts = text.split(/(https?:\/\/[^\s]+)/g);
   return (
-    <p className="briefing-content">
-      {parts.map((part, i) =>
-        /^https?:\/\//.test(part) ? (
-          <a key={i} href={part} target="_blank" rel="noopener noreferrer">
-            {part}
-          </a>
+    <div className="briefing-content">
+      {splitBriefingContent(text).map((block, i) =>
+        block.type === "news" ? (
+          <p key={i} className="briefing-news">
+            {block.nr}.{" "}
+            <a href={block.url} target="_blank" rel="noopener noreferrer">
+              {block.title}
+              <span className="visually-hidden"> (otwiera się w nowej karcie)</span>
+            </a>
+            {block.meta && <span className="briefing-news-meta"> – {block.meta}</span>}
+          </p>
         ) : (
-          part
+          <p key={i} className="briefing-text">
+            <TextWithLinks text={block.text.replace(/^\n+|\n+$/g, "")} />
+          </p>
         ),
       )}
-    </p>
+    </div>
   );
 }
 
