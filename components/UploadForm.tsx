@@ -70,7 +70,11 @@ export default function UploadForm({ initialDocuments }: { initialDocuments: Doc
     if (res.status === 401) return { ok: false, message: "Sesja wygasła.", hint: "Odśwież stronę i zaloguj się ponownie." };
     if (!res.ok || !res.body) {
       const data = await res.json().catch(() => null);
-      return { ok: false, message: data?.message ?? "Serwer odrzucił dokument.", hint: "Popraw dane w formularzu i spróbuj ponownie." };
+      return {
+        ok: false,
+        message: data?.message ?? "Serwer odrzucił dokument.",
+        hint: data?.hint ?? "Popraw dane w formularzu i spróbuj ponownie.",
+      };
     }
     const reader = res.body.getReader();
     const decoder = new TextDecoder();

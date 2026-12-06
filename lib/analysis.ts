@@ -18,7 +18,10 @@ export type FailureKind =
   | "refusal"
   | "interrupted"
   | "provider"
-  | "config";
+  | "config"
+  | "blocked"
+  | "limit"
+  | "input";
 
 export type ValidationResult =
   | { ok: true; analysis: Analysis }

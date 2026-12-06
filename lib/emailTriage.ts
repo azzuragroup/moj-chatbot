@@ -1,4 +1,5 @@
 import "server-only";
+import type { UsageRecorder } from "./rateLimitCore";
 import { APICallError, NoObjectGeneratedError, NoOutputGeneratedError, Output, generateText } from "ai";
 import { createOpenRouter } from "@openrouter/ai-sdk-provider";
 import { TRIAGE_INSTRUCTIONS } from "./prompt";
@@ -53,6 +54,8 @@ export type TriageOptions = {
   search?: KnowledgeSearchFn;
   onAttempt?: (info: AttemptInfo) => void;
   onKnowledge?: (nr: number, kb: TriageKnowledge) => void;
+  /** Rejestr użycia (api_usage) dla zapytania zalogowanej osoby. */
+  usage?: UsageRecorder;
 };
 
 type Usage = { outputTokenDetails?: { reasoningTokens?: number; textTokens?: number } } | undefined;
@@ -86,6 +89,7 @@ async function attemptOne(
   kb: TriageKnowledge,
   timeoutMs: number,
   signal: AbortSignal,
+  usage?: UsageRecorder,
 ): Promise<Attempt> {
   const fragments = kb?.fragmenty ?? [];
   try {
@@ -103,6 +107,8 @@ async function attemptOne(
       timeout: timeoutMs,
       abortSignal: signal,
     });
+    // Rejestr użycia: tokeny ze wszystkich kroków (result.usage w AI SDK 7).
+    await usage?.add(model.modelId, result.usage);
     if (result.finishReason === "content-filter") {
       return { ok: false, retry: false, issues: [], message: "Model odmówił odpowiedzi (filtr treści). Obsłuż ten mail ręcznie." };
     }
@@ -179,7 +185,7 @@ async function triageOne(
     const remaining = deadline - Date.now();
     if (remaining < MIN_ATTEMPT_MS) break;
     proby = attempt;
-    last = await attemptOne(model, email, previous, kb, Math.min(ATTEMPT_TIMEOUT_MS, remaining), signal);
+    last = await attemptOne(model, email, previous, kb, Math.min(ATTEMPT_TIMEOUT_MS, remaining), signal, options.usage);
     options.onAttempt?.({ nr, proba: attempt, ok: last.ok, issues: last.ok ? [] : last.issues.length ? last.issues : [last.message], detail: last.ok ? undefined : last.detail });
     if (last.ok) {
       return {

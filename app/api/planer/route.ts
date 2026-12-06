@@ -1,6 +1,7 @@
 import { getCurrentUser } from "@/lib/supabase/server";
 import { buildPlannerPlan, otherProduct, plannerRequestSchema } from "@/lib/planner";
 import { runWeekDrafts } from "@/lib/agent";
+import { checkRateLimit, limitJsonResponse, type UsageRecorder } from "@/lib/rateLimit";
 
 export const maxDuration = 60;
 
@@ -12,7 +13,8 @@ export const maxDuration = 60;
  */
 export async function POST(req: Request) {
   // Zweryfikowana sesja Supabase (getClaims) – bez niej 401, zanim dotkniemy bazy albo modelu.
-  if (!(await getCurrentUser())) {
+  const user = await getCurrentUser();
+  if (!user) {
     return new Response("Brak dostępu. Zaloguj się.", { status: 401 });
   }
 
@@ -21,6 +23,15 @@ export async function POST(req: Request) {
     json = await req.json();
   } catch {
     return Response.json({ ok: false, message: "Nieprawidłowe zapytanie." }, { status: 400 });
+  }
+  // Limit wywołań: przed walidacją, ale tylko dla trybów z modelem – plan i „Inny produkt”
+  // są darmowe (bez modelu), więc nie zużywają limitu.
+  const mode = (json as { mode?: unknown } | null)?.mode;
+  let usage: UsageRecorder | undefined;
+  if (mode !== "plan" && mode !== "produkt") {
+    const limit = await checkRateLimit(user, "/api/planer", process.env.OPENROUTER_MODEL);
+    if (!limit.ok) return limitJsonResponse(limit);
+    usage = limit.usage;
   }
   const parsed = plannerRequestSchema.safeParse(json);
   if (!parsed.success) {
@@ -46,5 +57,5 @@ export async function POST(req: Request) {
       { status: 500 },
     );
   }
-  return runWeekDrafts(body.posty, { apiKey, modelId });
+  return runWeekDrafts(body.posty, { apiKey, modelId }, usage);
 }

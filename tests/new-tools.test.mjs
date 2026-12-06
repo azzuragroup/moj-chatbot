@@ -5,7 +5,7 @@ import { getCurrency, waluty } from "../lib/currency.ts";
 import { getHolidays, swieta } from "../lib/holidays.ts";
 import { getWikipediaSummary } from "../lib/wikipedia.ts";
 import { calculate, kalkulator } from "../lib/calculator.ts";
-import { createNoteStore, MAX_NOTES } from "../lib/notes.ts";
+import { addNote, checkNoteText, createNotesTool, listNotes, MAX_NOTE_LENGTH, MAX_NOTES } from "../lib/notes.ts";
 import { diagnosticsReport, envStatus } from "../lib/diagnostics.ts";
 
 const NOW = () => new Date("2026-11-16T10:00:00Z");
@@ -127,17 +127,61 @@ test("kalkulator: dzielenie przez zero, zła liczba argumentów, kod zamiast lic
 });
 
 // --- notatki ---
-test("notatki: zapis, odczyt, pusta notatka i limit", () => {
-  const store = createNoteStore();
+/** Atrapa klienta Supabase: zapamiętuje wywołania i zwraca podany wynik. */
+function fakeNotesDb(result) {
+  const calls = [];
+  const chain = {
+    insert: (row) => (calls.push(["insert", row]), chain),
+    select: (cols, opts) => (calls.push(["select", cols, opts]), chain),
+    order: (col, opts) => (calls.push(["order", col, opts]), chain),
+    limit: (n) => (calls.push(["limit", n]), Promise.resolve(result)),
+    single: () => Promise.resolve(result),
+  };
+  return { calls, from: (table) => (calls.push(["from", table]), chain) };
+}
+
+test("notatki: treść pusta i za długa jest odrzucana", () => {
+  assert.match(checkNoteText("   ").blad, /pusta/);
+  assert.match(checkNoteText("x".repeat(MAX_NOTE_LENGTH + 1)).blad, /za długa/);
+  assert.deepEqual(checkNoteText("  Post o Dragonwood  "), { ok: true, tresc: "Post o Dragonwood" });
+});
+
+test("notatki: zapis idzie do tabeli notes bez user_id (wpisuje go baza z sesji)", async () => {
   const now = new Date("2026-11-16T10:00:00Z");
-  assert.match(store.add("   ", now).blad, /pusta/);
-  const saved = store.add("Post o Dragonwood w piątek", now);
-  assert.deepEqual(saved.zapisano, { id: 1, tresc: "Post o Dragonwood w piątek", utworzono: "2026-11-16T10:00:00.000Z" });
-  assert.equal(store.list(now).liczbaNotatek, 1);
-  for (let i = 0; i < MAX_NOTES + 5; i++) store.add(`n${i}`, now);
-  const list = store.list(now);
-  assert.equal(list.liczbaNotatek, MAX_NOTES);
-  assert.equal(list.notatki.at(-1).tresc, `n${MAX_NOTES + 4}`);
+  const db = fakeNotesDb({ data: { id: 7, created_at: "2026-11-16T10:00:00+00:00", content: "Post o Dragonwood" }, error: null });
+  const saved = await addNote(db, " Post o Dragonwood ", now);
+  assert.deepEqual(saved.zapisano, { id: 7, tresc: "Post o Dragonwood", utworzono: "2026-11-16T10:00:00+00:00" });
+  assert.deepEqual(db.calls[0], ["from", "notes"]);
+  assert.deepEqual(db.calls[1], ["insert", { content: "Post o Dragonwood" }]);
+  // Pusta notatka nie dotyka bazy.
+  const empty = fakeNotesDb({ data: null, error: null });
+  assert.match((await addNote(empty, "  ", now)).blad, /pusta/);
+  assert.equal(empty.calls.length, 0);
+});
+
+test("notatki: odczyt najnowszych, w kolejności od najstarszej; błąd i brak bazy", async () => {
+  const db = fakeNotesDb({
+    data: [
+      { id: 2, created_at: "2026-11-16T11:00:00Z", content: "druga" },
+      { id: 1, created_at: "2026-11-16T10:00:00Z", content: "pierwsza" },
+    ],
+    error: null,
+    count: 2,
+  });
+  const list = await listNotes(db);
+  assert.deepEqual(list.notatki.map((n) => n.tresc), ["pierwsza", "druga"]);
+  assert.equal(list.liczbaNotatek, 2);
+  assert.ok(db.calls.some((c) => c[0] === "limit" && c[1] === MAX_NOTES));
+  const failed = await listNotes(fakeNotesDb({ data: null, error: { code: "42501", message: "x" } }));
+  assert.match(failed.blad, /Nie udało się/);
+  assert.match((await listNotes(null)).blad, /wyłączone/);
+  assert.match((await addNote(null, "coś")).blad, /wyłączone/);
+});
+
+test("notatki: model nie może wskazać innej osoby", () => {
+  const notesTool = createNotesTool(null);
+  const shape = Object.keys(notesTool.inputSchema.shape);
+  assert.deepEqual(shape.sort(), ["akcja", "tresc"]);
 });
 
 // --- diagnostyka ---

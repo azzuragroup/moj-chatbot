@@ -82,3 +82,34 @@ export function enforceReviewOnCommands<T extends { needs_review: boolean }>(
 export function hasOnlyChatRoles(messages: { role?: unknown }[]) {
   return messages.every((m) => m.role === "user" || m.role === "assistant");
 }
+
+/** Najwięcej wiadomości z historii, które idą do modelu (przeglądarka odsyła całą rozmowę). */
+export const MAX_HISTORY_MESSAGES = 20;
+/** Najwięcej znaków tekstu w całej historii wysyłanej do modelu. */
+export const MAX_HISTORY_CHARS = 30_000;
+
+type HistoryMessage = { role?: unknown; parts?: unknown };
+
+function textLength(message: HistoryMessage) {
+  if (!Array.isArray(message.parts)) return 0;
+  return (message.parts as { type?: unknown; text?: unknown }[]).reduce(
+    (sum, p) => sum + (p?.type === "text" && typeof p.text === "string" ? p.text.length : 0),
+    0,
+  );
+}
+
+/**
+ * Przycina historię czatu po stronie serwera: najwyżej MAX_HISTORY_MESSAGES ostatnich wiadomości
+ * i MAX_HISTORY_CHARS znaków tekstu. Odpada najstarsza część; ostatnia wiadomość zostaje zawsze,
+ * a historia zaczyna się od wiadomości użytkownika (jeśli jest).
+ */
+export function limitChatHistory<T extends HistoryMessage>(messages: T[]): T[] {
+  let kept = messages.slice(-MAX_HISTORY_MESSAGES);
+  let total = kept.reduce((sum, m) => sum + textLength(m), 0);
+  while (kept.length > 1 && total > MAX_HISTORY_CHARS) {
+    total -= textLength(kept[0]);
+    kept = kept.slice(1);
+  }
+  while (kept.length > 1 && kept[0].role !== "user") kept = kept.slice(1);
+  return kept;
+}

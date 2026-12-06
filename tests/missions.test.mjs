@@ -288,7 +288,10 @@ test("numery źródeł z rodzajem; baza wiedzy przed stronami", () => {
     ["Karta techniczna BoardeX", "baza wiedzy", true],
     ["azzuragroup.com", "oficjalne", false],
   ]);
-  assert.equal(notes[1].notatki, "Z bazy wiedzy:\n- Klasa A1. [3]\n\nZ internetu:\nGwarancja 10 lat. [4]");
+  assert.equal(
+    notes[1].notatki,
+    "Z bazy wiedzy:\n- <tresc_dokumentu>Klasa A1.</tresc_dokumentu> [3]\n\nZ internetu:\nGwarancja 10 lat. [4]",
+  );
   assert.ok(notesBlock(notes, zrodla).includes("[2] porownywarka.pl (nieoficjalne)"));
 });
 

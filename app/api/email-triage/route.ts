@@ -2,6 +2,7 @@ import { getCurrentUser, getUserDb } from "@/lib/supabase/server";
 import { searchKnowledgeBase } from "@/lib/knowledge";
 import { parseTriageRequest, type TriageResponse } from "@/lib/emailTriageCore";
 import { runTriage } from "@/lib/emailTriage";
+import { checkRateLimit, limitJsonResponse } from "@/lib/rateLimit";
 
 // Do 10 maili, każdy osobnym wywołaniem modelu (wszystkie naraz) – razem najwyżej ok. 55 s.
 export const maxDuration = 60;
@@ -14,9 +15,13 @@ function reply(body: TriageResponse, status = 200) {
 
 export async function POST(req: Request) {
   // Zweryfikowana sesja Supabase (getClaims) – bez niej 401, zanim wywołamy model.
-  if (!(await getCurrentUser())) {
+  const user = await getCurrentUser();
+  if (!user) {
     return new Response("Brak dostępu. Zaloguj się.", { status: 401 });
   }
+  // Limit wywołań: zaraz po logowaniu, przed walidacją – odrzucona próba też zużywa limit.
+  const limit = await checkRateLimit(user, "/api/email-triage", process.env.OPENROUTER_MODEL);
+  if (!limit.ok) return limitJsonResponse(limit);
 
   let body: unknown = null;
   try {
@@ -35,7 +40,8 @@ export async function POST(req: Request) {
   // req.signal: gdy użytkownik zamknie stronę, wywołania modelu są przerywane.
   // Wynik to wyłącznie tekst do przeczytania – endpoint niczego nie wysyła.
   const karty = await runTriage(request.emails, { apiKey, modelId }, req.signal, {
-    search: (query, signal) => searchKnowledgeBase(db, query, signal),
+    search: (query, signal) => searchKnowledgeBase(db, query, signal, limit.usage),
+    usage: limit.usage,
   });
   return reply({ ok: true, karty });
 }

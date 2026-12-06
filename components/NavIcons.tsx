@@ -82,6 +82,12 @@ const PATHS: Record<NavIcon, ReactNode> = {
       <path d="M4 21a8 8 0 0 1 16 0" />
     </>
   ),
+  security: (
+    <>
+      <path d="M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6z" />
+      <path d="M9 12l2 2 4-4" />
+    </>
+  ),
 };
 
 export function NavIconSvg({ name }: { name: NavIcon }) {

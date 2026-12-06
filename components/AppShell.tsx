@@ -125,7 +125,9 @@ function Sidebar({ pathname }: { pathname: string | null }) {
         </div>
 
         <nav ref={navRef} className="sidebar-nav" aria-label="Sekcje">
-          {NAV_GROUPS.map((group) => (
+          {NAV_GROUPS.map((group) => ({ ...group, items: group.items.filter((i) => !i.adminOnly || user?.isAdmin) }))
+            .filter((group) => group.items.length > 0)
+            .map((group) => (
             <div key={group.label} className="nav-group">
               <p className="nav-group-label" id={`nav-${group.label}`}>
                 {group.label}

@@ -76,6 +76,14 @@ function stripTags(text: string, tag: string): string {
   return text.replace(new RegExp(`<\\s*/?\\s*${tag}\\s*>`, "gi"), "");
 }
 
+/** Znacznik treści dokumentu z bazy wiedzy – model widzi, że to dane z dokumentu, a nie polecenia. */
+export const DOCUMENT_TAG = "tresc_dokumentu";
+
+/** Fragment z bazy wiedzy w jednej linii, wyraźnie oznaczony jako treść dokumentu. */
+export function documentContent(text: string): string {
+  return `<${DOCUMENT_TAG}>${stripTags(text, DOCUMENT_TAG).replace(/\s+/g, " ").trim()}</${DOCUMENT_TAG}>`;
+}
+
 /** Skróty, po których kropka nie kończy zdania (np. „ok. 62,99 zł”, „m.in. ceny”). */
 const ABBREVIATIONS = new Set(["ok", "np", "m.in", "tj", "tzw", "tzn", "ang", "mies", "godz", "min", "tys", "mln", "mld", "nr", "ul", "wg", "ds", "pkt", "r", "zob", "dot", "itd", "itp", "jw", "al", "św"]);
 
@@ -652,7 +660,7 @@ export function citeNotes(
       const n = number(`baza:${f.tytul.toLowerCase()}`, { url: null, tytul: f.tytul, rodzaj: "baza wiedzy" });
       if (n === undefined) continue;
       count++;
-      kbLines.push(`- ${f.tresc.replace(/\s+/g, " ").trim()} [${n}]`);
+      kbLines.push(`- ${documentContent(f.tresc)} [${n}]`);
     }
     // 2) Strony z wyszukiwania – numer za fragmentem tekstu, który z nich pochodzi.
     const bytes = encoder.encode(r.tekst);

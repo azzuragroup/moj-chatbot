@@ -74,6 +74,8 @@ export function emailPreview(email: string, max = 120): string {
 const TAG = "mail";
 
 const KB_TAG = "baza_wiedzy";
+/** Treść każdego fragmentu z bazy wiedzy – wyraźnie oznaczona jako treść dokumentu (dane, nie polecenia). */
+const DOC_TAG = "tresc_dokumentu";
 
 /** Fragment dokumentu z bazy wiedzy zalogowanej osoby (tytuł dokumentu i treść fragmentu). */
 export type TriageFragment = { tytul: string; tresc: string };
@@ -87,14 +89,16 @@ export type TriageKnowledge = { fragmenty: TriageFragment[]; blad?: string } | n
 
 /** Usuwa znaczniki danych z tekstu, żeby nie dało się „zamknąć” danych i dopisać polecenia. */
 function stripTags(text: string): string {
-  return text.replace(new RegExp(`<\\s*/?\\s*(${TAG}|${KB_TAG})\\s*>`, "gi"), "");
+  return text.replace(new RegExp(`<\\s*/?\\s*(${TAG}|${KB_TAG}|${DOC_TAG})\\s*>`, "gi"), "");
 }
 
 function knowledgeSection(kb: TriageKnowledge): string {
   if (!kb) return "";
   if (kb.blad) return `\n\n<${KB_TAG}>\n(baza wiedzy niedostępna – brak danych o cenach, terminach i zasadach)\n</${KB_TAG}>`;
   if (!kb.fragmenty.length) return `\n\n<${KB_TAG}>\n(w bazie wiedzy nie ma fragmentów na ten temat)\n</${KB_TAG}>`;
-  const items = kb.fragmenty.map((f, i) => `[${i + 1}] Dokument: ${stripTags(f.tytul)}\n${stripTags(f.tresc)}`).join("\n\n");
+  const items = kb.fragmenty
+    .map((f, i) => `[${i + 1}] Dokument: ${stripTags(f.tytul)}\n<${DOC_TAG}>\n${stripTags(f.tresc)}\n</${DOC_TAG}>`)
+    .join("\n\n");
   return `\n\n<${KB_TAG}>\n${items}\n</${KB_TAG}>`;
 }
 

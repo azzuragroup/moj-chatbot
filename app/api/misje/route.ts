@@ -3,6 +3,7 @@ import { searchKnowledgeBase } from "@/lib/knowledge";
 import { findMission, parseMissionRequest, type MissionResponse } from "@/lib/missionsCore";
 import { listMissionRuns, saveMissionRun } from "@/lib/missionRuns";
 import { runMission } from "@/lib/missions";
+import { checkRateLimit, limitJsonResponse } from "@/lib/rateLimit";
 
 // Misja może trwać do minuty.
 export const maxDuration = 60;
@@ -15,9 +16,13 @@ function reply(body: MissionResponse, status = 200) {
 
 export async function POST(req: Request) {
   // Zweryfikowana sesja Supabase (getClaims) – bez niej 401, zanim wywołamy model.
-  if (!(await getCurrentUser())) {
+  const user = await getCurrentUser();
+  if (!user) {
     return new Response("Brak dostępu. Zaloguj się.", { status: 401 });
   }
+  // Limit wywołań: zaraz po logowaniu, przed walidacją – odrzucona próba też zużywa limit.
+  const limit = await checkRateLimit(user, "/api/misje", process.env.OPENROUTER_MODEL);
+  if (!limit.ok) return limitJsonResponse(limit);
 
   let body: unknown = null;
   try {
@@ -37,7 +42,8 @@ export async function POST(req: Request) {
     // Ta sama funkcja co narzędzie searchKnowledge w czacie; używana przy produktach z oferty Azzura Group.
     const db = await getUserDb();
     const { status, body: result } = await runMission(request.mission, request.pola, { apiKey, modelId }, req.signal, {
-      search: (query, signal) => searchKnowledgeBase(db, query, signal),
+      search: (query, signal) => searchKnowledgeBase(db, query, signal, limit.usage),
+      usage: limit.usage,
     });
     // Misje z zapisem (np. „Notatki ze spotkania”): wynik do mission_runs klientem zalogowanej osoby.
     if (result.ok && request.mission.zapisuj) {

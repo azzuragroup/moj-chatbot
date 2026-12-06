@@ -13,9 +13,11 @@ export type NavIcon =
   | "briefings"
   | "travel"
   | "planner"
-  | "profile";
+  | "profile"
+  | "security";
 
-export type NavItem = { href: string; label: string; icon: NavIcon; title: string; description: string };
+/** adminOnly – link widzi tylko administrator (ADMIN_EMAILS). Prawdziwa kontrola dostępu jest na serwerze. */
+export type NavItem = { href: string; label: string; icon: NavIcon; title: string; description: string; adminOnly?: boolean };
 export type NavGroup = { label: string; items: NavItem[] };
 
 export const NAV_GROUPS: NavGroup[] = [
@@ -24,7 +26,7 @@ export const NAV_GROUPS: NavGroup[] = [
     items: [
       { href: "/", label: "Czat", icon: "chat", title: "Czat", description: "Rozmawiaj z asystentem Azzura Group – odpowiada na pytania, korzysta z bazy wiedzy i narzędzi." },
       { href: "/history", label: "Historia", icon: "history", title: "Historia rozmów", description: "Najnowsze rozmowy są na górze – kliknij rozmowę, żeby do niej wrócić." },
-      { href: "/upload", label: "Baza wiedzy", icon: "knowledge", title: "Baza wiedzy", description: "Dokumenty, z których asystent korzysta, gdy odpowiada na pytania." },
+      { href: "/upload", label: "Baza wiedzy", icon: "knowledge", title: "Baza wiedzy", description: "Dokumenty, z których asystent korzysta, gdy odpowiada na pytania.", adminOnly: true },
     ],
   },
   {
@@ -53,6 +55,7 @@ export const NAV_GROUPS: NavGroup[] = [
     label: "Konto",
     items: [
       { href: "/profile", label: "Profil", icon: "profile", title: "Profil", description: "To, co asystent o Tobie pamięta – możesz to poprawić albo usunąć." },
+      { href: "/admin/security", label: "Bezpieczeństwo", icon: "security", title: "Bezpieczeństwo", description: "Zdarzenia bezpieczeństwa, przekroczenia limitów i zużycie tokenów z dzisiaj.", adminOnly: true },
     ],
   },
 ];

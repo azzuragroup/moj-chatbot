@@ -4,6 +4,7 @@ import AppShell from "@/components/AppShell";
 import { CurrentUserProvider } from "@/components/CurrentUser";
 import SessionGuard from "@/components/SessionGuard";
 import { getCurrentUser } from "@/lib/supabase/server";
+import { isAdminEmail } from "@/lib/admin";
 import "./globals.css";
 
 const inter = Inter({ subsets: ["latin", "latin-ext"], variable: "--font-inter" });
@@ -26,7 +27,11 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
       <body>
         <SessionGuard />
         <CurrentUserProvider
-          user={user?.email ? { email: user.email, name: user.name, avatarUrl: user.avatarUrl } : null}
+          user={
+            user?.email
+              ? { email: user.email, name: user.name, avatarUrl: user.avatarUrl, isAdmin: isAdminEmail(user.email) }
+              : null
+          }
         >
           <AppShell>{children}</AppShell>
         </CurrentUserProvider>

@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { getCurrentUser, getUserDb } from "@/lib/supabase/server";
 import { deleteDocument, listDocuments } from "@/lib/knowledge";
+import { isAdminEmail, NO_ACCESS } from "@/lib/admin";
+import { logSecurityEvent } from "@/lib/securityEvents";
 
 /** Zweryfikowana sesja Supabase (getClaims), nie samo odczytanie ciasteczka. */
 async function signedIn() {
@@ -21,7 +23,13 @@ const deleteSchema = z.strictObject({ mode: z.literal("delete"), id: z.number().
 
 /** Usunięcie dokumentu razem z fragmentami. */
 export async function POST(req: Request) {
-  if (!(await signedIn())) return new Response("Brak dostępu. Zaloguj się.", { status: 401 });
+  const user = await getCurrentUser();
+  if (!user) return new Response("Brak dostępu. Zaloguj się.", { status: 401 });
+  // Bazą wiedzy (dodawanie i usuwanie dokumentów) zarządza tylko administrator.
+  if (!isAdminEmail(user.email)) {
+    await logSecurityEvent(user, "brak dostępu", "usuwanie dokumentu bez uprawnień administratora (/api/documents)");
+    return Response.json({ ok: false, message: NO_ACCESS }, { status: 403 });
+  }
   let json: unknown;
   try {
     json = await req.json();

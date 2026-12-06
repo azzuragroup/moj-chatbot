@@ -10,6 +10,8 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
  * - tabela briefings (poranny briefing, lib/briefing.ts) – świadomy wyjątek opisany w AGENTS.md:
  *   briefing jest wspólny i tworzy go harmonogram (cron), który nie ma zalogowanej osoby.
  *   RLS jest włączony bez polityk, więc tę tabelę zapisuje i czyta tylko serwer;
+ * - tabela api_usage (licznik limitu wywołań, lib/rateLimit.ts) – też RLS bez polityk,
+ *   zawsze po sprawdzeniu zalogowanej osoby (wyjątek opisany w AGENTS.md);
  * - wspólna baza wiedzy (documents, chunks, match_chunks), jeśli kiedyś będzie tego potrzebować.
  *
  * Rozmowy, wiadomości i profil NIE idą tędy: czyta je i zapisuje klient zalogowanej

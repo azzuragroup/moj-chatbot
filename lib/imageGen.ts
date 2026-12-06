@@ -10,9 +10,15 @@ import {
 } from "./images";
 
 // Nano Banana 2.
-const IMAGE_MODEL = "google/gemini-3.1-flash-image-preview";
+export const IMAGE_MODEL = "google/gemini-3.1-flash-image-preview";
 
 import type { ImageResult } from "./images";
+import type { UsageRecorder } from "./rateLimitCore";
+
+/**
+ * Limit przed płatnym obrazem (checkRateLimit w czacie): zgoda z rejestrem użycia albo komunikat odmowy.
+ */
+export type ImageLimitCheck = () => Promise<{ ok: true; usage?: UsageRecorder } | { ok: false; message: string }>;
 
 /** Pyta OpenRouter o statystyki wywołania. Dane mogą pojawić się z opóźnieniem. */
 async function modelFromStats(apiKey: string, id: string) {
@@ -39,6 +45,7 @@ export async function generateBrandedImage(
   prompt: string,
   apiKey: string,
   aspectRatio: `${number}:${number}` = BRAND_ASPECT_RATIO,
+  usage?: UsageRecorder,
 ): Promise<ImageResult> {
   // Biblioteka podaje dla obrazów tylko nazwę, o którą prosiliśmy. Faktyczny
   // model bierzemy z odpowiedzi API: z pola "model" albo ze statystyk wywołania.
@@ -68,11 +75,13 @@ export async function generateBrandedImage(
   });
 
   try {
-    const { image } = await generateImage({
+    const { image, usage: imageUsage } = await generateImage({
       model: openrouter.imageModel(IMAGE_MODEL),
       prompt: buildBrandedPrompt(prompt),
       aspectRatio,
     });
+    // Rejestr użycia: tokeny z informacji o użyciu, którą zwraca AI SDK (dostawca może ich nie podać → 0).
+    await usage?.add(IMAGE_MODEL, imageUsage);
     if (!apiModel && generationId) apiModel = await modelFromStats(apiKey, generationId);
     return {
       ok: true,
@@ -103,12 +112,16 @@ export async function generateBrandedImage(
  * Narzędzie generowania obrazu dla czatu. Plik trafia do przeglądarki,
  * a do modelu wraca tylko krótki tekst (toModelOutput).
  */
-export function createImageTool(apiKey: string) {
+export function createImageTool(apiKey: string, checkLimit?: ImageLimitCheck) {
   return tool({
     description: imageToolSpec.description,
     inputSchema: imageToolSpec.inputSchema,
-    execute: async ({ opis }: { opis: string }): Promise<ImageResult> =>
-      generateBrandedImage(opis, apiKey),
+    execute: async ({ opis }: { opis: string }): Promise<ImageResult> => {
+      // Limit wywołań: obraz to płatna usługa – sprawdzamy przed wywołaniem modelu obrazów.
+      const gate: Awaited<ReturnType<ImageLimitCheck>> = checkLimit ? await checkLimit() : { ok: true };
+      if (!gate.ok) return { ok: false, message: gate.message };
+      return generateBrandedImage(opis, apiKey, BRAND_ASPECT_RATIO, gate.usage);
+    },
     toModelOutput: ({ output }) => imageToolSpec.toModelOutput({ output }),
   });
 }

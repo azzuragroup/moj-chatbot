@@ -2,6 +2,7 @@ import "server-only";
 import { tool } from "ai";
 import { z } from "zod";
 import type { UserDb } from "./supabase/server";
+import { leaksInstructions } from "./outputGuard";
 import {
   MAX_KEY,
   MAX_NAME,
@@ -77,7 +78,7 @@ export async function saveProfile(db: UserDb | null, update: { name?: string; pr
  * Narzędzie zapiszProfil dla jednej rozmowy: zapisuje w profilu osoby, która jest zalogowana
  * w tym zapytaniu (db z jej sesją). Model podaje tylko fakty – nie ma jak wskazać innej osoby.
  */
-export const createZapiszProfilTool = (db: UserDb | null) => tool({
+export const createZapiszProfilTool = (db: UserDb | null, onBlocked?: () => void) => tool({
   description:
     "Zapisuje w pamięci (profil w bazie) fakty, które użytkownik wprost mówi o sobie: imię oraz np. " +
     "rola w firmie (stanowisko), miasto, styl lub długość odpowiedzi, a przede wszystkim preferencje marketingowe: " +
@@ -113,6 +114,12 @@ export const createZapiszProfilTool = (db: UserDb | null) => tool({
       ...(marki ? [{ nazwa: "główne_marki", wartosc: marki }] : []),
       ...fakty,
     ]);
+    // Filtr wyjścia: do profilu nie trafia znacznik ani fragment instrukcji agenta.
+    if (leaksInstructions([name ?? "", ...Object.values(accepted)].join("\n"))) {
+      console.warn("[filtr wyjścia] zapis profilu zablokowany: znacznik albo fragment instrukcji");
+      onBlocked?.();
+      return { blad: "Nie zapisano: ten tekst zawiera fragment instrukcji asystenta.", pobrano };
+    }
     if (!name && Object.keys(accepted).length === 0) {
       return {
         blad: rejected.length

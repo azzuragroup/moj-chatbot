@@ -27,14 +27,14 @@ import {
 } from "./analysis";
 import { buildAnalysisPrompt, enforceReviewOnCommands } from "./input";
 import { describeModelError } from "./images";
-import { createImageTool } from "./imageGen";
+import { createImageTool, IMAGE_MODEL } from "./imageGen";
 import { czas } from "./tools";
 import { pogoda } from "./weather";
 import { waluty } from "./currency";
 import { swieta } from "./holidays";
 import { wikipedia } from "./wikipedia";
 import { kalkulator } from "./calculator";
-import { notatki } from "./notes";
+import { createNotesTool } from "./notes";
 import { sprawdzFirme } from "./company";
 import { createDiagnosticsTool } from "./diagnostics";
 import { katalogProduktow } from "./catalog";
@@ -44,9 +44,13 @@ import { webSearchTool } from "./model";
 import { completeSentences, endsWithSentence } from "./travelHelpers";
 import { cleanTitle, messageToText } from "./chatPersistence";
 import { createZapiszProfilTool, loadProfile } from "./profile";
-import { createSearchKnowledgeTool } from "./knowledge";
+import { createSearchKnowledgeTool, offerKnowledge } from "./knowledge";
 import { WELCOME_MESSAGE_ID, greetingName, hasWelcome, needsOnboarding, onboardingInstruction, profileForPrompt, welcomeText } from "./profileCore";
 import type { UserDb } from "./supabase/server";
+import { chatHistoryForModel } from "./blockedPhrases";
+import { BLOCKED_ANSWER, collectStrings, leaksInstructions, holdAndCheck } from "./outputGuard";
+import { checkRateLimit, type UsageRecorder, type UsageUser } from "./rateLimit";
+import { logSecurityEvent } from "./securityEvents";
 import { conversationExists, createConversation, deleteIfEmpty, saveExchange, updateConversationTitle } from "./chatStore";
 import {
   SLOW_TOOLS,
@@ -71,9 +75,12 @@ export async function runChat(
   { apiKey, modelId }: Config,
   abortSignal?: AbortSignal,
   requestedConversationId: number | null = null,
-  /** E-mail zalogowanej osoby (z sesji) – do tekstu powitania zapisywanego w historii. */
-  userEmail: string | null = null,
+  /** Zalogowana osoba (z sesji): e-mail do powitania w historii, id do limitu wywołań (obrazy z narzędzi). */
+  user: UsageUser | null = null,
+  /** Rejestr użycia tego zapytania (wiersz w api_usage z checkRateLimit). */
+  usage: UsageRecorder | null = null,
 ) {
+  const userEmail = user?.email ?? null;
   // Zapis rozmowy: pierwsza wiadomość tworzy rozmowę w bazie, kolejne dopisują się
   // do istniejącej – tylko własnej. Cudzej (albo usuniętej) RLS „nie widzi”: odpowiadamy 404,
   // zanim wywołamy model, i niczego nie zapisujemy.
@@ -95,6 +102,19 @@ export async function runChat(
   }
 
   const openrouter = createOpenRouter({ apiKey });
+  // Obraz z narzędzia agenta to osobne płatne wywołanie – liczy się do tego samego limitu.
+  const imageLimit = async () => {
+    if (!user) return { ok: false as const, message: "Brak zalogowanej osoby – nie można wygenerować obrazu." };
+    const decision = await checkRateLimit(user, "/api/agent (narzędzie: obraz)", IMAGE_MODEL);
+    return decision.ok ? { ok: true as const, usage: decision.usage } : { ok: false as const, message: decision.message };
+  };
+  // Zdarzenia bezpieczeństwa: sam powód, bez treści rozmowy.
+  const blocked = (reason: string) => (user ? logSecurityEvent(user, "zatrzymana odpowiedź", reason) : undefined);
+  const notesForbidden = (text: string) => {
+    const leak = leaksInstructions(text);
+    if (leak) void blocked("notatka: znacznik albo fragment instrukcji agenta");
+    return leak;
+  };
   const baseTools = {
     // Wyszukiwanie wykonuje OpenRouter po swojej stronie (server tool) – definicja w lib/model.ts.
     web_search: webSearchTool(apiKey),
@@ -104,13 +124,13 @@ export async function runChat(
     wikipedia,
     kalkulator,
     czas,
-    notatki,
+    notatki: createNotesTool(db, notesForbidden),
     sprawdzFirme,
-    zapiszProfil: createZapiszProfilTool(db),
-    searchKnowledge: createSearchKnowledgeTool(db),
+    zapiszProfil: createZapiszProfilTool(db, () => void blocked("profil: znacznik albo fragment instrukcji agenta")),
+    searchKnowledge: createSearchKnowledgeTool(db, usage ?? undefined),
     katalogProduktow,
-    postInstagram: createInstagramTool(apiKey),
-    generujObraz: createImageTool(apiKey),
+    postInstagram: createInstagramTool(apiKey, imageLimit),
+    generujObraz: createImageTool(apiKey, imageLimit),
   };
   // Strażnik: najwyżej 16 wywołań narzędzi, 10 s na źródło, bez powtarzania
   // nieudanych wywołań. Liczy osobno od kroków modelu.
@@ -148,10 +168,15 @@ export async function runChat(
     // więc model nigdy nie dostaje pliku obrazu, tylko krótki tekst.
     // ignoreIncompleteToolCalls: odpowiedź przerwana przyciskiem Stop może mieć
     // narzędzie bez wyniku – pomijamy je, żeby kolejne pytanie działało.
-    messages: await convertToModelMessages(messages, { tools, ignoreIncompleteToolCalls: true }),
+    // Wcześniejsze wiadomości użytkownika, które nie przechodzą walidacji, nie trafiają do modelu.
+    messages: await convertToModelMessages(chatHistoryForModel(messages), { tools, ignoreIncompleteToolCalls: true }),
     abortSignal,
     onAbort: ({ steps }) => {
       console.info("[agent] przerwane przez użytkownika", { kroki: steps.length, narzedzia: guard.calls });
+    },
+    // Rejestr użycia: tokeny łącznie ze wszystkich kroków odpowiedzi (totalUsage w onEnd, AI SDK 7).
+    onEnd: async ({ totalUsage }) => {
+      await usage?.add(modelId, totalUsage);
     },
     tools,
     stopWhen: isStepCount(MAX_STEPS),
@@ -198,7 +223,10 @@ export async function runChat(
 
   return createUIMessageStreamResponse({
     stream: toUIMessageStream({
-      stream: result.stream,
+      // Filtr wyjścia: cała odpowiedź jest zbierana i sprawdzana, zanim trafi do przeglądarki
+      // i do historii w bazie (bez pisania na żywo – świadoma decyzja). Obietnicę rabatu
+      // albo darmowej dostawy porównujemy z bazą wiedzy tej osoby.
+      stream: holdAndCheck(result.stream, { knowledge: () => offerKnowledge(db), onBlocked: blocked }),
       sendSources: true,
       // Na końcu: czas pobrania źródeł i model, który faktycznie odpowiedział
       // (pole "model" z odpowiedzi API, przekazane przez SDK w finish-step).
@@ -215,7 +243,7 @@ export async function runChat(
           const saved = await saveExchange(db, conversationId, userText, answerText, welcome);
           // Tytuł od modelu tylko raz: po pierwszej pełnej odpowiedzi w nowej rozmowie.
           if (saved && createdNow && !isAborted && answerText) {
-            await nameConversation(db, conversationId, userText, answerText, { apiKey, modelId });
+            await nameConversation(db, conversationId, userText, answerText, { apiKey, modelId }, usage);
           }
         } else if (createdNow) {
           // Błąd modelu przed odpowiedzią: nie zostawiamy pustej rozmowy.
@@ -258,7 +286,11 @@ function reply(result: ValidationResult) {
 }
 
 /** Tryb "analyze": wynik strukturalny sprawdzany schematem na serwerze. */
-export async function runAnalyze(message: string, { apiKey, modelId }: Config) {
+export async function runAnalyze(
+  message: string,
+  { apiKey, modelId }: Config,
+  { usage, user }: { usage?: UsageRecorder; user?: UsageUser } = {},
+) {
   // require_parameters: OpenRouter wybiera tylko dostawców obsługujących
   // structured output, zamiast po cichu go pominąć.
   const model = createOpenRouter({ apiKey }).chat(modelId, {
@@ -273,12 +305,19 @@ export async function runAnalyze(message: string, { apiKey, modelId }: Config) {
       output: Output.object({ name: "analiza", schema: analysisSchema }),
       maxOutputTokens: 1000,
     });
+    await usage?.add(modelId, result.usage);
     if (result.finishReason !== "stop") {
       return reply(classifyModelFailure(result.finishReason, result.text));
     }
     // Druga, niezależna walidacja: nic nie jest uzupełniane ani poprawiane.
     const validated = validateAnalysis(result.output);
     if (!validated.ok) return reply(validated);
+    // Filtr wyjścia: wynik analizy też nie może zdradzać instrukcji agenta.
+    if (leaksInstructions(collectStrings(validated.analysis).join("\n"))) {
+      console.warn("[filtr wyjścia] analiza zablokowana: znacznik albo fragment instrukcji");
+      if (user) await logSecurityEvent(user, "zatrzymana odpowiedź", "analiza: znacznik albo fragment instrukcji agenta");
+      return reply({ ok: false, kind: "blocked", message: BLOCKED_ANSWER, issues: [] });
+    }
     return reply({
       ok: true,
       analysis: enforceReviewOnCommands(enforceReviewRules(validated.analysis), message),
@@ -298,7 +337,7 @@ export async function runAnalyze(message: string, { apiKey, modelId }: Config) {
 }
 
 /** Krótkie podsumowanie podróży (2–3 zdania) na podstawie danych z kart. */
-export async function runTravelSummary(prompt: string, { apiKey, modelId }: Config) {
+export async function runTravelSummary(prompt: string, { apiKey, modelId }: Config, usage?: UsageRecorder) {
   const model = createOpenRouter({ apiKey }).chat(modelId);
 
   // Limit tokenów obejmuje też „myślenie” modelu (rozumowanie). Przy 300 tokenach
@@ -313,6 +352,7 @@ export async function runTravelSummary(prompt: string, { apiKey, modelId }: Conf
       reasoning: "low",
       timeout: { totalMs: 25_000 },
     });
+    await usage?.add(modelId, result.usage);
     const text = result.text.trim();
     const complete = result.finishReason === "stop" && endsWithSentence(text);
     // Diagnostyka: tylko liczby, bez treści.
@@ -384,7 +424,11 @@ async function occasionsFor(dates: string[]) {
 }
 
 /** Jedno wywołanie modelu na tydzień: szkice LinkedIn i Instagram dla 1–5 postów. */
-export async function runWeekDrafts(posts: { data: string; slug: string }[], { apiKey, modelId }: Config) {
+export async function runWeekDrafts(
+  posts: { data: string; slug: string }[],
+  { apiKey, modelId }: Config,
+  usage?: UsageRecorder,
+) {
   const products = posts.map((p) => findProduct(p.slug));
   if (products.some((p) => !p)) {
     return Response.json({ ok: false, message: "Nieznany produkt w planie. Odśwież plan." }, { status: 400 });
@@ -412,6 +456,7 @@ export async function runWeekDrafts(posts: { data: string; slug: string }[], { a
       reasoning: "low",
       timeout: { totalMs: 55_000 },
     });
+    await usage?.add(modelId, result.usage);
     console.info("[planer] tydzień", {
       koniec: result.finishReason,
       posty: items.length,
@@ -467,7 +512,14 @@ export async function runWeekDrafts(posts: { data: string; slug: string }[], { a
  * więc dajemy zapas i ponawiamy raz, gdy tekst wyjdzie pusty.
  * Przy błędzie zostaje tytuł z pierwszej wiadomości.
  */
-async function nameConversation(db: UserDb | null, id: number, userText: string, answerText: string, { apiKey, modelId }: Config) {
+async function nameConversation(
+  db: UserDb | null,
+  id: number,
+  userText: string,
+  answerText: string,
+  { apiKey, modelId }: Config,
+  usage: UsageRecorder | null = null,
+) {
   const model = createOpenRouter({ apiKey }).chat(modelId);
   const prompt = `<rozmowa>\nUżytkownik: ${userText.slice(0, 1500)}\nAsystent: ${answerText.slice(0, 1500)}\n</rozmowa>`;
   for (const maxOutputTokens of [1500, 3000]) {
@@ -480,6 +532,7 @@ async function nameConversation(db: UserDb | null, id: number, userText: string,
         reasoning: "low",
         timeout: { totalMs: 20_000 },
       });
+      await usage?.add(modelId, result.usage);
       const title = cleanTitle(result.text);
       // Diagnostyka: tylko liczby i tak/nie, bez treści.
       console.info("[tytuł]", {

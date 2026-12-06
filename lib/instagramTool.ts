@@ -1,7 +1,7 @@
 import { tool } from "ai";
 import { z } from "zod";
 import { szukajProduktow } from "./catalogData";
-import { generateBrandedImage } from "./imageGen";
+import { generateBrandedImage, type ImageLimitCheck } from "./imageGen";
 import { IG_HEIGHT, IG_MAX_CAPTION, IG_MAX_HASHTAGS, IG_WIDTH, buildCaption } from "./instagramPost";
 
 export type InstagramPost =
@@ -23,7 +23,7 @@ export type InstagramPost =
  * Szkic posta na Instagram: grafika 4:5 (do pobrania jako 1080×1350) w stylu
  * marki, opis z linkiem do produktu z katalogu i hashtagi. Niczego nie publikuje.
  */
-export function createInstagramTool(apiKey: string) {
+export function createInstagramTool(apiKey: string, checkLimit?: ImageLimitCheck) {
   return tool({
     description:
       "Tworzy gotowy szkic posta na Instagram dla Azzura Group: pionową grafikę 1080×1350 w stylu marki, " +
@@ -43,11 +43,16 @@ export function createInstagramTool(apiKey: string) {
       }
       const post = buildCaption(opis, hashtagi, znaleziony.link);
       if (!post.ok) return post;
-      const obraz = await generateBrandedImage(
-        `${grafika}. Produkt: ${znaleziony.nazwa}. Format pionowy na Instagram.`,
-        apiKey,
-        "4:5",
-      );
+      // Limit wywołań: grafika to płatna usługa – sprawdzamy przed wywołaniem modelu obrazów.
+      const gate: Awaited<ReturnType<ImageLimitCheck>> = checkLimit ? await checkLimit() : { ok: true };
+      const obraz = !gate.ok
+        ? ({ ok: false, message: gate.message } as const)
+        : await generateBrandedImage(
+            `${grafika}. Produkt: ${znaleziony.nazwa}. Format pionowy na Instagram.`,
+            apiKey,
+            "4:5",
+            gate.usage,
+          );
       return {
         ok: true,
         produkt: znaleziony.nazwa,

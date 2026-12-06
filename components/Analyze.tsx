@@ -19,6 +19,9 @@ const FAILURE_LABELS: Record<FailureKind, string> = {
   interrupted: "Przerwana odpowiedź",
   provider: "Błąd dostawcy",
   config: "Problem z konfiguracją",
+  blocked: "Filtr bezpieczeństwa",
+  limit: "Limit zapytań",
+  input: "Popraw wiadomość",
 };
 
 export default function Analyze() {
@@ -42,7 +45,9 @@ export default function Analyze() {
       });
       const isJson = res.headers.get("content-type")?.includes("application/json");
       if (!isJson) {
-        setFailure({ kind: "provider", message: await res.text(), issues: [] });
+        // Odmowa przed modelem (limit, walidacja) przychodzi jako tekst – pokazujemy treść z serwera.
+        const kind = res.status === 429 ? "limit" : res.status === 400 ? "input" : "provider";
+        setFailure({ kind, message: await res.text(), issues: [] });
         return;
       }
       const data = await res.json();

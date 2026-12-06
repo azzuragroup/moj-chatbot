@@ -5,13 +5,28 @@ import { loginPath } from "@/lib/authRedirect";
 import { getCurrentUser, getUserDb } from "@/lib/supabase/server";
 import { formatVersion } from "@/lib/chunkingCore";
 import { listDocuments } from "@/lib/knowledge";
+import { isAdminEmail, NO_ACCESS } from "@/lib/admin";
+import { logSecurityEvent } from "@/lib/securityEvents";
 
 export const dynamic = "force-dynamic";
 
 /** Baza wiedzy: wklejanie dokumentów i lista dokumentów. Tylko po zalogowaniu. */
 export default async function UploadPage() {
   // Najpierw zweryfikowana sesja (serwer): bez logowania nie czytamy niczego z bazy.
-  if (!(await getCurrentUser())) redirect(loginPath("/upload"));
+  const user = await getCurrentUser();
+  if (!user) redirect(loginPath("/upload"));
+  // Dokumenty dodaje tylko administrator (ADMIN_EMAILS). Sprawdza serwer, zanim przeczytamy bazę.
+  if (!isAdminEmail(user.email)) {
+    await logSecurityEvent(user, "brak dostępu", "strona /upload bez uprawnień administratora");
+    return (
+      <main className="page page-wide">
+        <AppHeader />
+        <p role="alert" className="error">
+          {NO_ACCESS}
+        </p>
+      </main>
+    );
+  }
 
   // Tylko własne dokumenty zalogowanej osoby (RLS).
   const db = await getUserDb();
