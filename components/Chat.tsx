@@ -11,6 +11,7 @@ import InstagramPost, { type InstagramPostOutput } from "./InstagramPost";
 import AppHeader from "./AppHeader";
 import MarkdownText from "./MarkdownText";
 import { MAX_STEPS } from "@/lib/steps";
+import { EXAMPLE_QUESTION } from "@/lib/product";
 import { MAX_TOOL_CALLS, TASK_TIMEOUT_MS } from "@/lib/guard";
 
 const MAX_IMAGE_PROMPT = 500;
@@ -51,7 +52,7 @@ type ChatProps = {
   persistence?: boolean;
   /** Komunikat z serwera, np. że rozmowy z adresu już nie ma. */
   notice?: string;
-  /** Imię do powitania „Cześć, <imię>!” (z profilu albo część e-maila przed @). */
+  /** Imię do powitania „Cześć, <imię>” (z profilu albo część e-maila przed @). */
   userName?: string | null;
   /**
    * Pierwsze wejście (pusty profil): rozmowa zaczyna się od powitania z pytaniami.
@@ -198,7 +199,7 @@ export default function Chat({
         {messages.length === 0 && (
           <div className="chat-empty">
             {notice && <p className="warning" style={{ marginTop: 0 }}>{notice}</p>}
-            {userName ? <>Cześć, {userName}! 🔵 </> : <>Cześć! </>}
+            {userName ? <>Cześć, {userName} 🔵 </> : <>Cześć. </>}
             W czym dziś pomogę – post, opis produktu, mail czy odpowiedź na zapytanie ofertowe?
           </div>
         )}
@@ -269,6 +270,16 @@ export default function Chat({
           )}
           </Fragment>
         ))}
+        {/* Jeden gotowy przykład (PRODUKT.md), dopóki w rozmowie nie ma pytania użytkownika.
+            Kliknięcie wysyła zwykłą wiadomość – te same limity i zabezpieczenia co przy wpisanym pytaniu. */}
+        {!busy && !messages.some((m) => m.role === "user") && (
+          <div className="chat-example">
+            <span className="chat-example-label">Przykład – kliknij, żeby zapytać</span>
+            <button type="button" className="chat-example-btn" onClick={() => sendMessage({ text: EXAMPLE_QUESTION })}>
+              {EXAMPLE_QUESTION}
+            </button>
+          </div>
+        )}
         {agentWorking && (
           <div className="typing" role="status">
             <span className="typing-dots" aria-hidden="true">

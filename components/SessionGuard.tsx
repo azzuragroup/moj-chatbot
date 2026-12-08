@@ -8,8 +8,9 @@ export const AUTH_CHANNEL = "azzura-auth";
 /**
  * Pilnuje, żeby po wylogowaniu nie było widać danych poprzedniej osoby:
  * - przycisk „Wstecz”: przeglądarka potrafi pokazać stronę z pamięci (bfcache) bez pytania serwera.
- *   Wtedy przeładowujemy ją – serwer od nowa sprawdzi sesję i bez niej przekieruje na /login.
- * - inne otwarte karty: po wylogowaniu w jednej karcie pozostałe od razu przechodzą na /login.
+ *   Wtedy przeładowujemy ją – serwer od nowa sprawdzi sesję i bez niej przekieruje na logowanie
+ *   (albo pokaże stronę powitalną pod /).
+ * - inne otwarte karty: po wylogowaniu w jednej karcie pozostałe od razu przechodzą na stronę powitalną (/).
  */
 export default function SessionGuard() {
   useEffect(() => {
@@ -22,7 +23,8 @@ export default function SessionGuard() {
     if ("BroadcastChannel" in window) {
       channel = new BroadcastChannel(AUTH_CHANNEL);
       channel.onmessage = (event) => {
-        if (event.data === "logout" && window.location.pathname !== "/login") window.location.replace("/login");
+        // Wylogowanie w innej karcie: tu też przeładowanie na stronę powitalną (bez danych poprzedniej osoby).
+        if (event.data === "logout" && window.location.pathname !== "/login") window.location.replace("/");
       };
     }
 

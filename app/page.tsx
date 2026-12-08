@@ -1,8 +1,8 @@
 import type { UIMessage } from "ai";
-import { redirect } from "next/navigation";
+import type { Metadata } from "next";
 import AppHeader from "@/components/AppHeader";
 import Chat from "@/components/Chat";
-import { loginPath } from "@/lib/authRedirect";
+import Landing from "@/components/landing/Landing";
 import { getCurrentUser, getUserDb } from "@/lib/supabase/server";
 import { conversationExists, loadConversation, loadLatestConversation } from "@/lib/chatStore";
 import { parseConversationId } from "@/lib/chatPersistence";
@@ -11,14 +11,21 @@ import { WELCOME_MESSAGE_ID, greetingName, needsOnboarding, welcomeText } from "
 
 export const dynamic = "force-dynamic";
 
+export const metadata: Metadata = {
+  title: "Asystent AI Azzura Group – szybkie odpowiedzi o produktach i pilne zapytania na początku",
+  description:
+    "Asystent dla handlowców i doradców technicznych Azzura Group: odpowiedzi o produktach z katalogu, zapytania ofertowe według pilności i poranny przegląd rynku.",
+};
+
 export default async function Home({
   searchParams,
 }: {
   searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
 }) {
-  // Najpierw zweryfikowana sesja (serwer): bez logowania nie czytamy niczego z bazy.
+  // Najpierw zweryfikowana sesja (serwer). Bez logowania: strona powitalna –
+  // bez modelu i bez czytania bazy (dane czytamy dopiero niżej, dla zalogowanej osoby).
   const user = await getCurrentUser();
-  if (!user) redirect(loginPath("/"));
+  if (!user) return <Landing />;
 
   const params = await searchParams;
   const requested = parseConversationId(typeof params.c === "string" ? params.c : undefined);

@@ -1,4 +1,4 @@
-// Powitanie „Cześć, <imię>!”: imię z profilu albo część e-maila przed @. Bez sieci.
+// Powitanie „Cześć, <imię>”: imię z profilu albo część e-maila przed @. Bez sieci.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { greetingName } from "../lib/profileCore.ts";

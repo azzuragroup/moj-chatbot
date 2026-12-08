@@ -74,7 +74,7 @@ function Sidebar({ pathname }: { pathname: string | null }) {
     try {
       await fetch("/api/logout", { method: "POST" });
     } catch {
-      // Nawet bez odpowiedzi przechodzimy na /login – serwer i tak sprawdzi sesję.
+      // Nawet bez odpowiedzi przechodzimy dalej – serwer i tak sprawdzi sesję.
     }
     // Inne karty tej aplikacji też czyszczą ekran.
     try {
@@ -84,7 +84,8 @@ function Sidebar({ pathname }: { pathname: string | null }) {
     } catch {}
     // replace + pełne przeładowanie: znika cały stan strony (rozmowa, historia, profil),
     // a bieżąca strona nie zostaje w historii pod przyciskiem „Wstecz”.
-    window.location.replace("/login");
+    // Po wylogowaniu – strona powitalna (/ bez sesji pokazuje stronę powitalną, nie czat).
+    window.location.replace("/");
   }
 
   return (
@@ -161,11 +162,14 @@ function Sidebar({ pathname }: { pathname: string | null }) {
               </span>
             </div>
           )}
-          <ThemeSelect />
-          <button type="button" className="sidebar-logout" onClick={logout} disabled={leaving}>
-            <LogoutIcon />
-            {leaving ? "Wylogowuję…" : "Wyloguj"}
-          </button>
+          {/* Motyw i „Wyloguj” w jednym rzędzie – niższa stopka, więcej miejsca na pozycje menu. */}
+          <div className="sidebar-actions">
+            <ThemeSelect />
+            <button type="button" className="sidebar-logout" onClick={logout} disabled={leaving}>
+              <LogoutIcon />
+              {leaving ? "Wylogowuję…" : "Wyloguj"}
+            </button>
+          </div>
         </div>
       </aside>
     </>

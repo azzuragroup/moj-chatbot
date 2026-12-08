@@ -20,11 +20,11 @@ test("pusty profil: brak wiersza, brak imienia i preferencji", () => {
 
 test("powitanie: imię, jedno zdanie o pomocy z markami i dwa pytania", () => {
   const t = welcomeText("ania");
-  assert.match(t, /^Cześć, ania! 🔵/);
+  assert.match(t, /^Cześć, ania 🔵/);
   for (const marka of ["BoardeX", "Azzura ThermoFloor", "Dragonwood", "ADO"]) assert.ok(t.includes(marka), marka);
   assert.ok(t.includes(`1. ${WELCOME_QUESTIONS[0]}`));
   assert.ok(t.includes(`2. ${WELCOME_QUESTIONS[1]}`));
-  assert.match(welcomeText(null), /^Cześć! 🔵/);
+  assert.match(welcomeText(null), /^Cześć 🔵/);
 });
 
 test("powitanie rozpoznane w czacie i po wczytaniu z bazy", () => {
@@ -55,7 +55,7 @@ test("nowa osoba = brak preferencji; samo imię z Google nie wyłącza pytań", 
 
 test("znane imię: powitanie po imieniu i pytanie tylko o rolę", () => {
   const t = welcomeText("Dagmara", true);
-  assert.match(t, /^Cześć, Dagmara! 🔵/);
+  assert.match(t, /^Cześć, Dagmara 🔵/);
   assert.ok(t.includes(`1. ${WELCOME_ROLE_QUESTION}`));
   assert.ok(!t.includes("Jak masz na imię"));
   assert.ok(t.includes(`2. ${WELCOME_QUESTIONS[1]}`));

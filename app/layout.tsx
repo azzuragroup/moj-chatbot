@@ -14,7 +14,8 @@ export const metadata = { title: "Asystent AI Azzura Group" };
 
 // Ustawia zapamiętany motyw, zanim strona się narysuje (bez mignięcia).
 // Bez zapisanego wyboru motyw wynika z ustawienia systemu (CSS).
-const THEME_SCRIPT = `try{var t=localStorage.getItem("motyw");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}`;
+// Klasa „js”: strona powitalna wie, że animacja rozmowy ruszy (bez JS widać cały tekst).
+const THEME_SCRIPT = `document.documentElement.classList.add("js");try{var t=localStorage.getItem("motyw");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}`;
 
 export default async function RootLayout({ children }: { children: ReactNode }) {
   // Kto jest zalogowany – ustala serwer (zweryfikowana sesja). E-mail, imię i avatar trafiają tylko do nagłówka.

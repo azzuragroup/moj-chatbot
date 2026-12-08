@@ -10,6 +10,7 @@ export const dynamic = "force-dynamic";
 /**
  * Logowanie i zakładanie konta. Po zalogowaniu wracamy na stronę z ?next=…
  * (tylko adresy wewnątrz aplikacji), a bez niej – do czatu.
+ * ?konto=nowe (przycisk „Zacznij za darmo” na stronie powitalnej) otwiera zakładkę „Załóż konto”.
  */
 export default async function LoginPage({
   searchParams,
@@ -24,7 +25,11 @@ export default async function LoginPage({
     <main className="login-page">
       <AppHeader />
       {authEnv() ? (
-        <LoginForm next={next} initialError={loginErrorMessage(params.blad)} />
+        <LoginForm
+          next={next}
+          initialError={loginErrorMessage(params.blad)}
+          initialMode={params.konto === "nowe" ? "signup" : "login"}
+        />
       ) : (
         <div className="card login-card">
           <p className="warning">

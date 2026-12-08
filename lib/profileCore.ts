@@ -153,7 +153,7 @@ export const WELCOME_ROLE_QUESTION = "Jaką pełnisz rolę w firmie?";
  * knowsName: imię jest już w profilu – witamy po imieniu i pytamy tylko o rolę.
  */
 export function welcomeText(name: string | null | undefined, knowsName = false) {
-  const hello = name?.trim() ? `Cześć, ${name.trim()}! 🔵` : "Cześć! 🔵";
+  const hello = name?.trim() ? `Cześć, ${name.trim()} 🔵` : "Cześć 🔵";
   const first = knowsName ? WELCOME_ROLE_QUESTION : WELCOME_QUESTIONS[0];
   return `${hello} Pomagam pisać posty, opisy produktów, maile i odpowiedzi na zapytania ofertowe dotyczące produktów Azzura Group – płyty BoardeX, Azzura ThermoFloor, deski Dragonwood i panele ADO.
 
@@ -205,7 +205,7 @@ ${lines.join("\n")}
 }
 
 /**
- * Imię do powitania „Cześć, <imię>!”: z profilu, a gdy go nie ma – część e-maila przed @.
+ * Imię do powitania „Cześć, <imię>”: z profilu, a gdy go nie ma – część e-maila przed @.
  * Zwraca null, gdy nie ma ani imienia, ani e-maila.
  */
 export function greetingName(profileName: string | null | undefined, email: string | null | undefined): string | null {

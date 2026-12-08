@@ -11,8 +11,16 @@ const TABS: { mode: AuthMode; label: string }[] = [
 ];
 
 /** Logowanie i zakładanie konta (Supabase Auth, e-mail i hasło). */
-export default function LoginForm({ next = "/", initialError = "" }: { next?: string; initialError?: string }) {
-  const [mode, setMode] = useState<AuthMode>("login");
+export default function LoginForm({
+  next = "/",
+  initialError = "",
+  initialMode = "login",
+}: {
+  next?: string;
+  initialError?: string;
+  initialMode?: AuthMode;
+}) {
+  const [mode, setMode] = useState<AuthMode>(initialMode);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState(initialError);
