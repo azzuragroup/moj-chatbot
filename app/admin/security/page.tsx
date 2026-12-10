@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import AppHeader from "@/components/AppHeader";
+import AdminNav from "@/components/admin/AdminNav";
 import { loginPath } from "@/lib/authRedirect";
 import { getCurrentUser } from "@/lib/supabase/server";
 import { isAdminEmail, SECURITY_NO_ACCESS } from "@/lib/admin";
@@ -35,8 +36,9 @@ export default async function SecurityPage() {
   const data = await loadSecurityDashboard(dailyLimit, now);
 
   return (
-    <main className="page page-wide">
+    <main className="page page-wide admin-page">
       <AppHeader />
+      <AdminNav current="/admin/security" />
       <p className="page-intro">
         Czas polski. Dzienny limit na osobę: {formatTokens(dailyLimit)} tokenów.
       </p>

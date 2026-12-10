@@ -14,10 +14,20 @@ export type NavIcon =
   | "travel"
   | "planner"
   | "profile"
-  | "security";
+  | "security"
+  | "panel";
 
 /** adminOnly – link widzi tylko administrator (ADMIN_EMAILS). Prawdziwa kontrola dostępu jest na serwerze. */
-export type NavItem = { href: string; label: string; icon: NavIcon; title: string; description: string; adminOnly?: boolean };
+export type NavItem = {
+  href: string;
+  label: string;
+  icon: NavIcon;
+  title: string;
+  description: string;
+  adminOnly?: boolean;
+  /** Pozycja aktywna także na podstronach z tym początkiem adresu (np. cały panel /admin). */
+  activePrefix?: string;
+};
 export type NavGroup = { label: string; items: NavItem[] };
 
 export const NAV_GROUPS: NavGroup[] = [
@@ -55,16 +65,32 @@ export const NAV_GROUPS: NavGroup[] = [
     label: "Konto",
     items: [
       { href: "/profile", label: "Profil", icon: "profile", title: "Profil", description: "To, co asystent o Tobie pamięta – możesz to poprawić albo usunąć." },
-      { href: "/admin/security", label: "Bezpieczeństwo", icon: "security", title: "Bezpieczeństwo", description: "Zdarzenia bezpieczeństwa, przekroczenia limitów i zużycie tokenów z dzisiaj.", adminOnly: true },
+      { href: "/admin/dashboard", label: "Panel", icon: "panel", title: "Panel administratora", description: "Użytkownicy, rozmowy, tokeny i koszty z ostatnich 7 dni.", adminOnly: true, activePrefix: "/admin/" },
     ],
   },
 ];
 
 const ALL_ITEMS = NAV_GROUPS.flatMap((g) => g.items);
 
-/** Pozycja menu dla bieżącej ścieżki (dokładne dopasowanie) albo null. */
+/** Podstrony panelu bez własnej pozycji w menu – tylko tytuł i opis nagłówka strony. */
+const ADMIN_PAGES: NavItem[] = [
+  { href: "/admin/users", label: "Użytkownicy", icon: "panel", title: "Użytkownicy", description: "Konta, zużycie tokenów, zablokowane próby i blokada kont.", adminOnly: true },
+  { href: "/admin/security", label: "Bezpieczeństwo", icon: "security", title: "Bezpieczeństwo", description: "Zdarzenia bezpieczeństwa, przekroczenia limitów i zużycie tokenów z dzisiaj.", adminOnly: true },
+];
+
+/** Pozycja menu (albo podstrona panelu) dla bieżącej ścieżki (dokładne dopasowanie) albo null. */
 export function navItemFor(pathname: string | null): NavItem | null {
-  return ALL_ITEMS.find((i) => i.href === pathname) ?? null;
+  return ALL_ITEMS.find((i) => i.href === pathname) ?? ADMIN_PAGES.find((i) => i.href === pathname) ?? null;
+}
+
+/** Czy pozycja menu jest aktywna dla tej ścieżki. */
+export function isNavActive(item: NavItem, pathname: string | null): boolean {
+  return pathname === item.href || Boolean(item.activePrefix && pathname?.startsWith(item.activePrefix));
+}
+
+/** Strony pełnoekranowe bez menu, także dla zalogowanej osoby: rolka /rolka (nie ma jej w menu). */
+export function isStandalonePath(pathname: string | null) {
+  return pathname === "/rolka";
 }
 
 /** Strony bez menu: logowanie i powroty z logowania. */

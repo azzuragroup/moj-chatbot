@@ -1,17 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
-import { loginErrorPath, loginPath, oauthErrorReason, withoutOAuthError } from "@/lib/authRedirect";
-
-/** Strony dostępne bez logowania (razem z podstronami). */
-const PUBLIC_PATHS = ["/login", "/auth"];
-
-/**
- * Bez logowania: logowanie, powroty z logowania i dokładnie „/” – strona powitalna
- * (app/page.tsx sam rozstrzyga: zalogowana osoba widzi czat, niezalogowana – stronę powitalną).
- * Każdy inny adres, także „/cokolwiek”, nadal wymaga logowania.
- */
-const isPublic = (pathname: string) =>
-  pathname === "/" || PUBLIC_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`));
+import { isPublicPath, loginErrorPath, loginPath, oauthErrorReason, withoutOAuthError } from "@/lib/authRedirect";
 
 /**
  * Odświeża sesję Supabase przy każdym żądaniu i przekierowuje niezalogowanych na /login.
@@ -66,7 +55,7 @@ export async function updateSession(request: NextRequest) {
     return redirectTo(user ? withoutOAuthError(pathname, search) : loginErrorPath("/", oauthReason));
   }
 
-  if (!user && !isPublic(pathname) && !pathname.startsWith("/api/")) {
+  if (!user && !isPublicPath(pathname) && !pathname.startsWith("/api/")) {
     // Zapamiętujemy, dokąd ktoś chciał wejść (?next=…) – po zalogowaniu tam wróci.
     return redirectTo(loginPath(pathname + search));
   }

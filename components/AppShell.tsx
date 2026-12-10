@@ -4,16 +4,16 @@ import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { avatarInitial } from "@/lib/userDisplay";
 import { useCurrentUser } from "./CurrentUser";
-import { isAuthPath, NAV_GROUPS, navItemFor } from "./nav";
+import { isAuthPath, isNavActive, isStandalonePath, NAV_GROUPS, navItemFor } from "./nav";
 import { CloseIcon, LogoutIcon, MenuIcon, NavIconSvg } from "./NavIcons";
 import { AUTH_CHANNEL } from "./SessionGuard";
 import ThemeSelect from "./ThemeSelect";
 
-/** Czy bieżąca strona ma panel z menu (zalogowana osoba, poza stronami logowania). */
+/** Czy bieżąca strona ma panel z menu (zalogowana osoba, poza logowaniem i rolką /rolka). */
 export function useHasShell() {
   const user = useCurrentUser();
   const pathname = usePathname();
-  return Boolean(user) && !isAuthPath(pathname);
+  return Boolean(user) && !isAuthPath(pathname) && !isStandalonePath(pathname);
 }
 
 /**
@@ -139,7 +139,7 @@ function Sidebar({ pathname }: { pathname: string | null }) {
                     <a
                       className="nav-link"
                       href={item.href}
-                      aria-current={pathname === item.href ? "page" : undefined}
+                      aria-current={isNavActive(item, pathname) ? "page" : undefined}
                       onClick={() => close()}
                     >
                       <NavIconSvg name={item.icon} />

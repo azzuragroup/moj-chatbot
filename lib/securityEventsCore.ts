@@ -10,6 +10,9 @@ export const SECURITY_EVENT_KINDS = [
   "limit godzinowy",
   "limit dzienny",
   "brak dostępu",
+  // Akcje administratora w /admin/users (kto: administrator; kogo: w powodzie; kiedy: created_at).
+  "blokada konta",
+  "odblokowanie konta",
 ] as const;
 
 export type SecurityEventKind = (typeof SECURITY_EVENT_KINDS)[number];

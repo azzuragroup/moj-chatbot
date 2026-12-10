@@ -41,6 +41,21 @@ function safeNextPathRaw(value: unknown, fallback: string): string {
   return result.startsWith("//") ? fallback : result;
 }
 
+/** Strony bez logowania tylko pod dokładnie tym adresem (bez podstron): strona powitalna i rolka. */
+const PUBLIC_PAGES = ["/", "/rolka"];
+
+/** Strony bez logowania razem z podstronami: logowanie i powroty z logowania. */
+const PUBLIC_PREFIXES = ["/login", "/auth"];
+
+/**
+ * Czy stronę widać bez logowania (proxy.ts nie przenosi wtedy na /login).
+ * „/” sam rozstrzyga: zalogowana osoba widzi czat, niezalogowana – stronę powitalną.
+ * „/rolka” nie pokazuje żadnych danych. Każdy inny adres, także „/rolka/cokolwiek”, wymaga logowania.
+ */
+export function isPublicPath(pathname: string): boolean {
+  return PUBLIC_PAGES.includes(pathname) || PUBLIC_PREFIXES.some((p) => pathname === p || pathname.startsWith(`${p}/`));
+}
+
 /** Adres strony logowania z zapamiętanym celem (bez ?next dla strony głównej). */
 export function loginPath(next: unknown): string {
   const target = safeNextPath(next);

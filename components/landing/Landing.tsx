@@ -53,14 +53,14 @@ function DepthBackground() {
 }
 
 const TODAY = [
-  "Klient pyta o parametry, a Ty szukasz ich w kartach i katalogach.",
   "Zapytania ofertowe giną w skrzynce między innymi mailami.",
+  "Klient pyta o parametry, a Ty szukasz ich w kartach i katalogach.",
   "Na śledzenie rynku zwykle brakuje czasu.",
 ];
 
 const WITH_AGENT = [
-  "Pytasz własnymi słowami i dostajesz odpowiedź z linkiem do strony produktu.",
   "Wklejone maile dostają priorytet, a pilne są na początku listy.",
+  "Pytasz własnymi słowami i dostajesz odpowiedź z linkiem do strony produktu.",
   "Rano czeka krótki przegląd: pogoda, kursy walut i wiadomości z branży.",
 ];
 
@@ -72,12 +72,12 @@ const STEPS = [
 
 const PEOPLE = [
   {
-    role: "Doradca techniczny",
-    text: "Klient przy telefonie pyta, czy płyta nadaje się na elewację wentylowaną. Odpowiedź z karty produktu sprawdzasz, nie kończąc rozmowy.",
-  },
-  {
     role: "Handlowiec",
     text: "Po dniu w terenie w skrzynce czeka kilka nowych zapytań. Wklejasz je i widzisz, od którego zacząć.",
+  },
+  {
+    role: "Doradca techniczny",
+    text: "Klient przy telefonie pyta, czy płyta nadaje się na elewację wentylowaną. Odpowiedź z karty produktu sprawdzasz, nie kończąc rozmowy.",
   },
   {
     role: "Zespół sprzedaży",
@@ -136,13 +136,13 @@ export default function Landing() {
             <div className="lp-hero-head">
               <p className="lp-eyebrow">Dla handlowców i doradców technicznych Azzura Group</p>
               <h1 id="lp-hero-h" className="lp-h1">
-                <span>Odpowiadaj klientom szybciej.</span> <span className="lp-h1-accent">Zaczynaj od pilnych zapytań.</span>
+                <span>Najpierw pilne zapytania.</span> <span className="lp-h1-accent">Potem cała reszta.</span>
               </h1>
             </div>
             <div className="lp-hero-copy">
               <p className="lp-lead">
-                Asystent odpowiada na pytania o produkty Azzura Group, porządkuje zapytania według pilności i co rano
-                przygotowuje przegląd rynku.
+                Asystent ocenia pilność każdego zapytania ofertowego i podpowiada, co zrobić dalej. Odpowiada też na
+                pytania o produkty Azzura z katalogu, a co rano przygotowuje przegląd rynku.
               </p>
               <div className="lp-cta-row">
                 <StartButton big />
@@ -346,9 +346,9 @@ export default function Landing() {
           <DepthBackground />
           <div className="lp-wrap lp-final-inner" data-reveal="scale">
             <h2 id="lp-final-h" className="lp-h2 lp-final-h">
-              Zacznij od jednego pytania o produkt.
+              Zacznij od zapytań, które czekają w skrzynce.
             </h2>
-            <p className="lp-final-lead">Załóż konto i sprawdź odpowiedź na przykładzie płyty BoardeX.</p>
+            <p className="lp-final-lead">Załóż konto, wklej kilka maili od klientów i zobacz, od którego zacząć.</p>
             <StartButton big />
           </div>
         </section>

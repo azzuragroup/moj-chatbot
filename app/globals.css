@@ -4418,3 +4418,758 @@ body.nav-open {
     display: none;
   }
 }
+
+/* =====================================================================
+   Panel administratora (/admin/dashboard, /admin/users, /admin/security).
+   Kolory z bloku --lp-* (strona powitalna) – ten sam granat i niebieski akcent.
+   ===================================================================== */
+.admin-top {
+  margin: 0 0 24px;
+}
+
+.admin-eyebrow {
+  margin: 0 0 12px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--lp-kicker);
+}
+
+.admin-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 5px;
+  border-radius: 14px;
+  background: var(--lp-bg-alt);
+  border: 1px solid var(--lp-line);
+  width: fit-content;
+  max-width: 100%;
+}
+
+.admin-tabs a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 38px;
+  padding: 0 16px;
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 650;
+  color: var(--lp-muted);
+  text-decoration: none;
+}
+
+.admin-tabs a:hover {
+  color: var(--lp-heading);
+}
+
+.admin-tabs a[aria-current="page"] {
+  background: var(--lp-navy);
+  color: #ffffff;
+}
+
+/* Cztery liczby. */
+.admin-tiles {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+  margin: 8px 0 28px;
+}
+
+.admin-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 20px 22px;
+  border-radius: 16px;
+  background: var(--lp-card-tint);
+  border: 1px solid var(--lp-line);
+}
+
+.admin-tile-label {
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--lp-kicker);
+}
+
+.admin-tile-value {
+  font-family: var(--font-manrope), "Manrope", sans-serif;
+  font-size: clamp(1.7rem, 1.3rem + 1.2vw, 2.3rem);
+  font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  color: var(--lp-heading);
+  overflow-wrap: anywhere;
+}
+
+.admin-tile-sub {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--lp-ink);
+}
+
+.admin-tile-note {
+  margin-top: 8px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--lp-muted);
+}
+
+/* Wykresy dzień po dniu. */
+.admin-charts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.admin-chart {
+  margin: 0;
+  padding: 18px 18px 8px;
+  border-radius: 16px;
+  border: 1px solid var(--lp-line);
+  background: var(--surface);
+  min-width: 0;
+}
+
+.admin-chart figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+  margin-bottom: 10px;
+}
+
+.admin-chart-title {
+  font-family: var(--font-manrope), "Manrope", sans-serif;
+  font-weight: 750;
+  color: var(--lp-heading);
+}
+
+.admin-chart-note {
+  font-size: 12.5px;
+  color: var(--lp-muted);
+}
+
+.admin-chart-area {
+  width: 100%;
+  min-width: 0;
+}
+
+/* Użytkownicy: wyszukiwarka i tabela przewijana w poziomie na telefonie. */
+.admin-search {
+  display: grid;
+  gap: 6px;
+  margin: 0 0 18px;
+  font-size: 14px;
+  font-weight: 650;
+  color: var(--lp-heading);
+}
+
+.admin-search-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.admin-search-row input[type="search"] {
+  flex: 1 1 240px;
+  min-height: 44px;
+}
+
+.admin-search-row .btn {
+  text-decoration: none;
+}
+
+.admin-table-wrap {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  border: 1px solid var(--lp-line);
+  border-radius: 14px;
+}
+
+.admin-table-wrap:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.admin-table {
+  min-width: 900px;
+}
+
+.admin-table th,
+.admin-table td {
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
+.admin-table thead th {
+  background: var(--lp-bg-alt);
+  white-space: normal;
+  line-height: 1.3;
+  vertical-align: bottom;
+}
+
+.sort-link {
+  color: inherit;
+  text-decoration: none;
+  font-weight: 700;
+}
+
+.sort-link:hover,
+.sort-link.is-active {
+  color: var(--lp-kicker);
+}
+
+.admin-badge {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--lp-bg-tint);
+  color: var(--lp-kicker);
+  font-size: 11.5px;
+  font-weight: 700;
+  vertical-align: 1px;
+}
+
+.admin-badge-self {
+  background: var(--lp-navy);
+  color: #ffffff;
+}
+
+.ban-cell {
+  display: grid;
+  gap: 4px;
+  justify-items: start;
+}
+
+.admin-table .ban-btn {
+  min-height: 34px;
+  padding: 0 14px;
+  font-size: 13.5px;
+  background: transparent;
+  color: var(--danger);
+  border: 1px solid var(--danger);
+}
+
+.admin-table .ban-btn:hover:not(:disabled) {
+  background: var(--priority-high-bg);
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.admin-table .ban-btn-unban {
+  color: var(--lp-kicker);
+  border-color: var(--lp-kicker);
+}
+
+.admin-table .ban-btn-unban:hover:not(:disabled) {
+  background: var(--lp-bg-tint);
+  border-color: var(--lp-kicker);
+  color: var(--lp-kicker);
+}
+
+.ban-error {
+  max-width: 220px;
+  white-space: normal;
+  font-size: 12.5px;
+  color: var(--danger);
+}
+
+@media (max-width: 1100px) {
+  .admin-tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 760px) {
+  .admin-charts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 480px) {
+  .admin-tiles {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Tabela kont: e-mail i daty mogą się łamać, żeby na komputerze wszystko mieściło się bez przewijania. */
+.admin-table tbody th {
+  white-space: normal;
+  min-width: 190px;
+  max-width: 250px;
+  overflow-wrap: anywhere;
+}
+
+.admin-table tbody th .admin-badge {
+  margin: 4px 6px 0 0;
+}
+
+.admin-table tbody td:nth-of-type(1),
+.admin-table tbody td:nth-of-type(2) {
+  white-space: normal;
+  min-width: 96px;
+}
+
+/* =====================================================================
+   Rolka /rolka (15 s, pionowo 9:16) – components/reel/Reel.tsx, plan czasowy: lib/reelCore.ts.
+   Kolory, czcionki i ruch jak na stronie powitalnej: granat z niebieskim akcentem, Manrope,
+   wejście przesunięciem z miękkim hamowaniem (--lp-ease), siatka i plamy światła w tle.
+   Kolory stałe (jak w jasnym motywie strony powitalnej), żeby nagranie wyglądało tak samo
+   na każdym telefonie. Rozmiary w jednostkach ramki (cqw, cqh) – układ jest ten sam w każdym oknie.
+   Każdy element ma moment wejścia --at, plansza moment zejścia --off, karta przygaszenia --dim.
+   ===================================================================== */
+.rl {
+  --rl-navy: #082d49;
+  --rl-navy-deep: #051c2e;
+  --rl-accent: #027dc7;
+  --rl-accent-on-navy: #6cc4ff;
+  --rl-soft: #cfe2f2;
+  --focus-ring: #9bd5fa;
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: #020c15;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.rl *,
+.rl *::before,
+.rl *::after {
+  box-sizing: border-box;
+}
+
+/* Ramka 9:16 dopasowana do okna (cała widoczna, bez przewijania). */
+.rl-frame {
+  position: relative;
+  width: min(100vw, calc(100vh * 9 / 16));
+  height: min(100vh, calc(100vw * 16 / 9));
+  overflow: hidden;
+  isolation: isolate;
+  container-type: size;
+  color: #ffffff;
+  background:
+    radial-gradient(130cqw 70cqh at 90% -8%, rgba(2, 125, 199, 0.38), transparent 60%),
+    linear-gradient(180deg, var(--rl-navy) 0%, var(--rl-navy-deep) 100%);
+  font-family: var(--font-inter), "Inter", sans-serif;
+  line-height: 1.4;
+}
+
+@supports (height: 100dvh) {
+  .rl-frame {
+    width: min(100vw, calc(100dvh * 9 / 16));
+    height: min(100dvh, calc(100vw * 16 / 9));
+  }
+}
+
+/* ---------- Tło: siatka i plamy światła, które płyną przez 15 s i stają razem z rolką ---------- */
+.rl-depth {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.rl-grid {
+  position: absolute;
+  inset: 0;
+  color: rgba(255, 255, 255, 0.07);
+  -webkit-mask-image: radial-gradient(ellipse 95% 65% at 50% 40%, #000 30%, transparent 100%);
+  mask-image: radial-gradient(ellipse 95% 65% at 50% 40%, #000 30%, transparent 100%);
+}
+
+.rl-orb {
+  position: absolute;
+  border-radius: 50%;
+  will-change: transform;
+  animation: rl-drift-a var(--total) cubic-bezier(0.37, 0, 0.63, 1) both;
+}
+
+.rl-orb-1 {
+  width: 150cqw;
+  height: 150cqw;
+  top: -60cqw;
+  right: -65cqw;
+  background: radial-gradient(circle, rgba(2, 125, 199, 0.55) 0%, rgba(2, 125, 199, 0) 65%);
+}
+
+.rl-orb-2 {
+  width: 130cqw;
+  height: 130cqw;
+  bottom: -60cqw;
+  left: -60cqw;
+  background: radial-gradient(circle, rgba(108, 196, 255, 0.28) 0%, rgba(108, 196, 255, 0) 65%);
+  animation-name: rl-drift-b;
+}
+
+.rl-orb-3 {
+  width: 90cqw;
+  height: 90cqw;
+  top: 45cqh;
+  left: 25cqw;
+  background: radial-gradient(circle, rgba(2, 125, 199, 0.22) 0%, rgba(2, 125, 199, 0) 65%);
+  animation-direction: reverse;
+}
+
+@keyframes rl-drift-a {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(-18cqw, 14cqw, 0);
+  }
+}
+
+@keyframes rl-drift-b {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(22cqw, -12cqw, 0);
+  }
+}
+
+/* ---------- Plansze: pokazują się o --at, schodzą o --off (ostatnia zostaje) ---------- */
+.rl-scene {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 10cqh 8cqw 14cqh;
+  opacity: 0;
+  animation:
+    rl-show 1ms linear var(--at) both,
+    rl-leave var(--exit) cubic-bezier(0.4, 0, 1, 1) var(--off) forwards;
+}
+
+.rl-scene-brand {
+  align-items: center;
+  text-align: center;
+  animation: rl-show 1ms linear var(--at) both;
+}
+
+@keyframes rl-show {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes rl-leave {
+  from {
+    opacity: 1;
+    transform: none;
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-3cqh);
+  }
+}
+
+/* Wejście elementów – ten sam ruch co na stronie powitalnej (przesunięcie + pojawienie się). */
+.rl-in,
+.rl-in-side,
+.rl-in-scale {
+  animation: rl-rise 0.9s var(--lp-ease) var(--at) both;
+}
+
+.rl-in-side {
+  animation-name: rl-from-side;
+}
+
+.rl-in-scale {
+  animation-name: rl-pop;
+}
+
+/* Karta umiejętności przygasa, gdy wchodzi następna (--dim). */
+.rl-skill.rl-dims {
+  animation:
+    rl-from-side 0.9s var(--lp-ease) var(--at) both,
+    rl-dim 0.5s ease var(--dim) forwards;
+}
+
+@keyframes rl-rise {
+  from {
+    opacity: 0;
+    transform: translateY(5cqh);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes rl-from-side {
+  from {
+    opacity: 0;
+    transform: translateX(12cqw);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes rl-pop {
+  from {
+    opacity: 0;
+    transform: translateY(3cqh) scale(0.9);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes rl-dim {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0.5;
+  }
+}
+
+/* ---------- Teksty ---------- */
+.rl-kicker {
+  margin: 0 0 3cqh;
+  font-size: 3.7cqw;
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--rl-accent-on-navy);
+}
+
+.rl-problem,
+.rl-name,
+.rl-slogan,
+.rl-skill-title {
+  font-family: var(--font-manrope), "Manrope", sans-serif;
+}
+
+.rl-problem,
+.rl-slogan {
+  margin: 0;
+  color: #ffffff;
+  font-weight: 800;
+  line-height: 1.06;
+  letter-spacing: -0.035em;
+  text-wrap: balance;
+}
+
+.rl-problem {
+  font-size: 11.5cqw;
+}
+
+.rl-slogan {
+  font-size: 10.5cqw;
+}
+
+.rl-problem > span,
+.rl-slogan > span {
+  display: block;
+}
+
+.rl-problem > span + span {
+  margin-top: 2.4cqh;
+}
+
+.rl-slogan > span + span {
+  margin-top: 1.6cqh;
+}
+
+.rl .rl-accent {
+  color: var(--rl-accent-on-navy);
+}
+
+/* Trzy umiejętności */
+.rl-skills {
+  display: grid;
+  gap: 2.2cqh;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rl-skill {
+  display: flex;
+  align-items: flex-start;
+  gap: 4cqw;
+  padding: 4cqw;
+  border-radius: 5cqw;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.rl-skill-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 12cqw;
+  height: 12cqw;
+  border-radius: 3.4cqw;
+  background: var(--rl-accent);
+  color: #ffffff;
+}
+
+.rl-skill-icon svg {
+  width: 6.4cqw;
+  height: 6.4cqw;
+}
+
+.rl-skill-body {
+  display: grid;
+  gap: 0.8cqh;
+  min-width: 0;
+}
+
+.rl-skill-title {
+  font-size: 6.4cqw;
+  font-weight: 800;
+  line-height: 1.12;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+
+.rl-skill-text {
+  font-size: 4.3cqw;
+  line-height: 1.4;
+  color: var(--rl-soft);
+}
+
+/* Ostatnia plansza: logo, nazwa, hasło, adres */
+.rl-logo {
+  display: grid;
+  place-items: center;
+  width: 22cqw;
+  height: 22cqw;
+  margin-bottom: 3.5cqh;
+  border-radius: 6cqw;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+}
+
+.rl-logo img {
+  width: 15cqw;
+  height: auto;
+}
+
+.rl-name {
+  margin: 0 0 5cqh;
+  font-size: 5.8cqw;
+  font-weight: 800;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+  color: #d6ebfb;
+  text-wrap: balance;
+}
+
+.rl-address {
+  max-width: 100%;
+  margin: 6cqh 0 0;
+  padding: 2.4cqw 4cqw;
+  border-radius: 999px;
+  background: var(--rl-accent);
+  /* Napis mieści się w pigułce (84cqw minus 8cqw odstępu) przy ~0,62 em na znak; najwyżej 4,6cqw. */
+  font-size: clamp(3cqw, calc(76cqw / (var(--chars, 20) * 0.62)), 4.6cqw);
+  font-weight: 700;
+  line-height: 1.3;
+  color: #ffffff;
+  white-space: nowrap;
+}
+
+.rl-address.rl-address-wrap {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* ---------- Podpowiedź „od początku” – poza ramką, tylko w szerokim oknie ---------- */
+.rl .rl-replay {
+  position: fixed;
+  right: 20px;
+  bottom: 16px;
+  max-width: 230px;
+  min-height: 0;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #7f98af;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.4;
+  text-align: right;
+  white-space: normal;
+}
+
+.rl .rl-replay:hover {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: transparent;
+  color: #cfe2f2;
+}
+
+.rl .rl-replay:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+/* Telefon i wąskie okno: ramka zajmuje prawie cały ekran – podpowiedź schowana (dostępna z klawiatury). */
+@media (max-aspect-ratio: 4/3) {
+  .rl .rl-replay:not(:focus-visible) {
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+/* Ograniczone animacje w systemie: plansze tylko się przenikają, bez przesuwania i płynącego tła. */
+@media (prefers-reduced-motion: reduce) {
+  .rl-orb {
+    animation: none;
+  }
+
+  .rl-in,
+  .rl-in-side,
+  .rl-in-scale {
+    animation-name: rl-show;
+  }
+
+  .rl-skill.rl-dims {
+    animation-name: rl-show, rl-dim;
+  }
+
+  .rl-scene {
+    animation-name: rl-show, rl-fade-out;
+  }
+
+  .rl-scene-brand {
+    animation-name: rl-show;
+  }
+}
+
+@keyframes rl-fade-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}

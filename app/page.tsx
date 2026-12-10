@@ -12,9 +12,9 @@ import { WELCOME_MESSAGE_ID, greetingName, needsOnboarding, welcomeText } from "
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Asystent AI Azzura Group – szybkie odpowiedzi o produktach i pilne zapytania na początku",
+  title: "Asystent AI Azzura Group – najpierw pilne zapytania ofertowe",
   description:
-    "Asystent dla handlowców i doradców technicznych Azzura Group: odpowiedzi o produktach z katalogu, zapytania ofertowe według pilności i poranny przegląd rynku.",
+    "Asystent dla handlowców i doradców technicznych Azzura Group: zapytania ofertowe ocenione według pilności, odpowiedzi o produktach z katalogu i poranny przegląd rynku.",
 };
 
 export default async function Home({

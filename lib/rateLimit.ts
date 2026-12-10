@@ -34,7 +34,25 @@ export type UsageUser = { id: string; email: string | null };
 
 export type RateLimitResult =
   | { ok: true; usage: UsageRecorder }
-  | { ok: false; status: 429 | 503; message: string };
+  | { ok: false; status: 403 | 429 | 503; message: string };
+
+export const ACCOUNT_BANNED = "To konto zostało zablokowane przez administratora.";
+
+/**
+ * Blokada konta z panelu (/admin/users) działa od razu dla wszystkiego, co płaci za model:
+ * Supabase Auth odmawia tylko nowych tokenów sesji, a ważny token działa do wygaśnięcia
+ * (domyślnie do godziny). Dlatego przed każdym liczeniem limitu sprawdzamy stan konta
+ * w Supabase Auth. Nie da się sprawdzić – odmawiamy (tak jak przy niedostępnym liczniku).
+ */
+async function bannedState(db: Db, userId: string): Promise<"banned" | "ok" | "unknown"> {
+  const { data, error } = await db.auth.admin.getUserById(userId);
+  if (error || !data?.user) {
+    console.error("[limit] nie udało się sprawdzić stanu konta", error?.status, error?.message);
+    return "unknown";
+  }
+  const until = data.user.banned_until ? Date.parse(data.user.banned_until) : NaN;
+  return Number.isFinite(until) && until > Date.now() ? "banned" : "ok";
+}
 
 type Db = NonNullable<ReturnType<typeof getSupabase>>;
 
@@ -102,6 +120,12 @@ function usageWriter(db: Db, usageId: number) {
 export async function checkRateLimit(user: UsageUser, endpoint: string, model?: string | null): Promise<RateLimitResult> {
   const db = getSupabase();
   if (!db) return { ok: false, status: 503, message: LIMIT_UNAVAILABLE };
+  const state = await bannedState(db, user.id);
+  if (state === "unknown") return { ok: false, status: 503, message: LIMIT_UNAVAILABLE };
+  if (state === "banned") {
+    await logSecurityEvent(user, "brak dostępu", `zablokowane konto: próba użycia ${endpoint}`);
+    return { ok: false, status: 403, message: ACCOUNT_BANNED };
+  }
   const limits = {
     perHour: limitPerHour(process.env.RATE_LIMIT_PER_HOUR),
     dailyTokens: dailyTokenLimit(process.env.DAILY_TOKEN_LIMIT),
