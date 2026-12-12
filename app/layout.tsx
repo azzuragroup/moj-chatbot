@@ -7,22 +7,14 @@ import { CurrentUserProvider } from "@/components/CurrentUser";
 import SessionGuard from "@/components/SessionGuard";
 import { getCurrentUser } from "@/lib/supabase/server";
 import { isAdminEmail } from "@/lib/admin";
+import { siteUrl } from "@/lib/siteUrl";
 import "./globals.css";
 
 const inter = Inter({ subsets: ["latin", "latin-ext"], variable: "--font-inter" });
 const manrope = Manrope({ subsets: ["latin", "latin-ext"], variable: "--font-manrope" });
 
-// Adres bazowy z NEXT_PUBLIC_SITE_URL: pełne adresy obrazu podglądu i ikon w metadanych.
-// Bez zmiennej (np. lokalnie) – adres serwera deweloperskiego.
-function siteUrl() {
-  try {
-    return new URL(process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000");
-  } catch {
-    return new URL("http://localhost:3000");
-  }
-}
-
 export const metadata: Metadata = {
+  // Pełne adresy obrazu podglądu i ikon: NEXT_PUBLIC_SITE_URL, na produkcji domyślnie domena aplikacji.
   metadataBase: siteUrl(),
   title: { default: PRODUCT_NAME, template: `%s – ${PRODUCT_NAME}` },
   description: PRODUCT_DESCRIPTION,
@@ -40,7 +32,7 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   themeColor: [
     { media: "(prefers-color-scheme: light)", color: "#ffffff" },
-    { media: "(prefers-color-scheme: dark)", color: "#0b1622" },
+    { media: "(prefers-color-scheme: dark)", color: "#0c1117" },
   ],
 };
 

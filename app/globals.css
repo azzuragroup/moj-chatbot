@@ -3,11 +3,11 @@
   --azzura-blue: #027dc7;
   --azzura-blue-dark: #026aa8;
   --azzura-navy: #082d49;
-  --azzura-dark: #1a1a1a;
-  --azzura-light: #f4f4f5;
+  --azzura-dark: #0d1b2a;
+  --azzura-light: #eef3f8;
   --azzura-ice: #e0f1fe;
   --azzura-ice-text: #0c466e;
-  --azzura-border: #71717a;
+  --azzura-border: #6b7b8c;
 
   /* Kolory zależne od motywu (jasny). */
   color-scheme: light;
@@ -20,12 +20,12 @@
   --secondary-text: var(--azzura-navy);
   --secondary-border: var(--azzura-navy);
   --secondary-hover: var(--azzura-ice);
-  --disabled-bg: #c9ced4;
-  --disabled-text: #4b5563;
+  --disabled-bg: #cdd6e0;
+  --disabled-text: #44505e;
   --chip-border: #cfe2f1;
   --badge-hover: #cfe8fb;
   --warning: #8a5300;
-  --composer-fade: rgba(247, 250, 252, 0);
+  --composer-fade: rgba(243, 246, 250, 0);
   /* Paleta B „Granat i lód”: główny przycisk granatowy. */
   --btn-bg: var(--azzura-navy);
   --btn-hover: #0c466e;
@@ -140,9 +140,9 @@ button:focus-visible {
   --radius: 12px;
   --radius-sm: 8px;
   --surface: #ffffff;
-  --muted: #5b6470;
-  --line: #dce7f0;
-  --page: #f7fafc;
+  --muted: #4a5868;
+  --line: #dde6ef;
+  --page: #f3f6fa;
   --danger: #b42318;
   --danger-text: #8c1d13;
   --danger-bg: #fdf1f0;
@@ -757,44 +757,41 @@ a.badge:hover {
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     color-scheme: dark;
-    --page: #0f141a;
-    --surface: #171d25;
-    --line: #2c3540;
+    --page: #0c1117;
+    --surface: #141b24;
+    --line: #233040;
     --text: #e6ebf0;
-    --muted: #a3adb9;
-    --heading: #cfe6f8;
+    --muted: #a7b2be;
+    --heading: #e6f1fb;
     --link: #7cc4f2;
     --danger: #ff9b8f;
-  --danger-text: #ffc9c2;
-  --danger-bg: #2e1715;
-  --danger-line: #5c2a25;
     --danger-text: #ffc9c2;
     --danger-bg: #2e1715;
     --danger-line: #5c2a25;
     --warning: #f2c063;
     --azzura-dark: #e6ebf0;
-    --azzura-light: #1f2731;
+    --azzura-light: #18212c;
     --azzura-ice: #123a5a;
     --azzura-ice-text: #dbeefc;
-    --input-bg: #10161d;
+    --input-bg: #0f1620;
     --input-border: #5d6b7a;
-    --secondary-bg: #171d25;
+    --secondary-bg: #141b24;
     --secondary-text: #cfe6f8;
     --secondary-border: #5d7a92;
-    --secondary-hover: #1d3247;
-    --disabled-bg: #2a323c;
-    --disabled-text: #a3adb9;
+    --secondary-hover: #16273a;
+    --disabled-bg: #26313d;
+    --disabled-text: #a7b2be;
     --chip-border: #24506f;
     --badge-hover: #184a70;
-    --composer-fade: rgba(15, 20, 26, 0);
+    --composer-fade: rgba(12, 17, 23, 0);
     --btn-bg: #026aa8;
     --btn-hover: #0b5d93;
-    --panel-bg: #141a21;
-    --assistant-bg: #1d2630;
+    --panel-bg: #111821;
+    --assistant-bg: #16273a;
     --user-bg: #cfe8fb;
     --user-text: #082d49;
-    --tabs-bg: #171d25;
-    --tab-active-bg: #26323f;
+    --tabs-bg: #141b24;
+    --tab-active-bg: #1f2d3d;
     --tab-text: #c3ccd6;
     --kicker: #7cc4f2;
   }
@@ -802,38 +799,38 @@ a.badge:hover {
 
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --page: #0f141a;
-  --surface: #171d25;
-  --line: #2c3540;
+  --page: #0c1117;
+  --surface: #141b24;
+  --line: #233040;
   --text: #e6ebf0;
-  --muted: #a3adb9;
-  --heading: #cfe6f8;
+  --muted: #a7b2be;
+  --heading: #e6f1fb;
   --link: #7cc4f2;
   --danger: #ff9b8f;
   --warning: #f2c063;
   --azzura-dark: #e6ebf0;
-  --azzura-light: #1f2731;
+  --azzura-light: #18212c;
   --azzura-ice: #123a5a;
   --azzura-ice-text: #dbeefc;
-  --input-bg: #10161d;
+  --input-bg: #0f1620;
   --input-border: #5d6b7a;
-  --secondary-bg: #171d25;
+  --secondary-bg: #141b24;
   --secondary-text: #cfe6f8;
   --secondary-border: #5d7a92;
-  --secondary-hover: #1d3247;
-  --disabled-bg: #2a323c;
-  --disabled-text: #a3adb9;
+  --secondary-hover: #16273a;
+  --disabled-bg: #26313d;
+  --disabled-text: #a7b2be;
   --chip-border: #24506f;
   --badge-hover: #184a70;
-  --composer-fade: rgba(15, 20, 26, 0);
+  --composer-fade: rgba(12, 17, 23, 0);
     --btn-bg: #026aa8;
     --btn-hover: #0b5d93;
-    --panel-bg: #141a21;
-    --assistant-bg: #1d2630;
+    --panel-bg: #111821;
+    --assistant-bg: #16273a;
     --user-bg: #cfe8fb;
     --user-text: #082d49;
-    --tabs-bg: #171d25;
-    --tab-active-bg: #26323f;
+    --tabs-bg: #141b24;
+    --tab-active-bg: #1f2d3d;
     --tab-text: #c3ccd6;
     --kicker: #7cc4f2;
 }
@@ -4843,7 +4840,7 @@ body.nav-open {
 }
 
 /* Kolory serii na wykresach panelu – sprawdzone skryptem (pasmo jasności, nasycenie, rozróżnialność
-   przy zaburzeniach widzenia barw, kontrast z tłem): jasny motyw na #ffffff, ciemny na #171d25. */
+   przy zaburzeniach widzenia barw, kontrast z tłem): jasny motyw na #ffffff, ciemny na #141b24. */
 .admin-page {
   --chart-1: #027dc7;
   --chart-2: #0b9a6b;

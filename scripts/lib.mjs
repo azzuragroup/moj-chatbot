@@ -39,12 +39,12 @@ export function secretFrom(name) {
 export function baseUrl() {
   if (!isProd) return LOCAL_URL;
   const raw = process.env.APP_URL?.trim();
-  if (!raw) fail("W .env.local brakuje zmiennej APP_URL (adres aplikacji na Vercel, np. https://moja-aplikacja.vercel.app).");
+  if (!raw) fail("W .env.local brakuje zmiennej APP_URL (adres aplikacji, np. https://asystent.azzuragroup.com).");
   let url;
   try {
     url = new URL(raw);
   } catch {
-    fail(`APP_URL nie jest poprawnym adresem: „${raw}”. Wpisz np. https://moja-aplikacja.vercel.app`);
+    fail(`APP_URL nie jest poprawnym adresem: „${raw}”. Wpisz np. https://asystent.azzuragroup.com`);
   }
   // Sekret leci w nagłówku – tylko szyfrowanym połączeniem.
   if (url.protocol !== "https:") fail("APP_URL musi zaczynać się od https://");
