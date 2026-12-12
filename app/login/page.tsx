@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
 /**
  * Logowanie i zakładanie konta. Po zalogowaniu wracamy na stronę z ?next=…
  * (tylko adresy wewnątrz aplikacji), a bez niej – do czatu.
- * ?konto=nowe (przycisk „Zacznij za darmo” na stronie powitalnej) otwiera zakładkę „Załóż konto”.
+ * ?konto=nowe (przycisk „Załóż konto” na stronie powitalnej) otwiera zakładkę „Załóż konto”.
  */
 export default async function LoginPage({
   searchParams,

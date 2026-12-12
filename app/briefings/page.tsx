@@ -79,7 +79,7 @@ export default async function BriefingsPage() {
   return (
     <main className="page page-wide">
       <AppHeader />
-      <p className="page-intro">Najnowsze na górze, najwyżej {LIMIT} ostatnich.</p>
+      <p className="page-intro">Poranny briefing powstaje sam codziennie między 6:00 a 7:00. Najnowsze na górze, najwyżej {LIMIT} ostatnich.</p>
 
       {briefings === null && (
         <p role="alert" className="error">
@@ -89,7 +89,7 @@ export default async function BriefingsPage() {
       {briefings && briefings.length === 0 && (
         <div className="empty-state">
           <strong>Nie ma jeszcze żadnego briefingu</strong>
-          <p>Briefing powstaje sam codziennie rano: pogoda w Rzeszowie, kursy EUR i USD oraz wiadomości z branży. Pierwszy pojawi się tu po najbliższym porannym uruchomieniu.</p>
+          <p>Briefing powstaje sam codziennie między 6:00 a 7:00: pogoda w Rzeszowie, kursy EUR i USD oraz wiadomości z branży. Pierwszy pojawi się tu po najbliższym porannym uruchomieniu.</p>
         </div>
       )}
       {briefings && briefings.length > 0 && (
