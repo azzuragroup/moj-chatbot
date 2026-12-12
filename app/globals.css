@@ -2832,7 +2832,7 @@ body.nav-open {
   --lp-line: #dde6ef;
   --lp-card: #ffffff;
   --lp-card-tint: #f4f9fe;
-  /* Przykładowa rozmowa na górze strony. */
+  /* Przykład na górze strony (karta, wiersze) i mała rozmowa w karcie „Odpowiedzi o produktach”. */
   --lp-demo-bg: #ffffff;
   --lp-demo-ink: #0d1b2a;
   --lp-demo-user: #082d49;
@@ -3319,7 +3319,7 @@ body.nav-open {
   }
 }
 
-/* ---------- Przykładowa rozmowa ---------- */
+/* ---------- Przykład na górze strony: karta ---------- */
 .lp-demo {
   position: relative;
   background: var(--lp-demo-bg);
@@ -3360,61 +3360,6 @@ body.nav-open {
   flex-direction: column;
   gap: 14px;
   padding: 22px 20px 8px;
-}
-
-.lp-msg {
-  display: grid;
-  max-width: 88%;
-  padding: 13px 16px;
-  border-radius: 16px;
-  font-size: 15.5px;
-  line-height: 1.55;
-  transition: opacity 0.45s var(--lp-ease), transform 0.45s var(--lp-ease);
-}
-
-.lp-msg > .lp-ghost,
-.lp-msg > .lp-typed,
-.lp-stack > * {
-  grid-area: 1 / 1;
-}
-
-.lp-stack {
-  display: grid;
-}
-
-.lp-ghost {
-  visibility: hidden;
-}
-
-.lp-msg-user {
-  align-self: flex-end;
-  background: var(--lp-demo-user);
-  color: #ffffff;
-  border-bottom-right-radius: 5px;
-}
-
-.lp-msg-bot {
-  align-self: flex-start;
-  max-width: 94%;
-  background: var(--lp-demo-bot);
-  border-bottom-left-radius: 5px;
-}
-
-.lp-msg-label {
-  margin-bottom: 4px;
-  font-size: 12px;
-  font-weight: 800;
-  color: var(--lp-kicker);
-}
-
-.lp-caret {
-  display: inline-block;
-  width: 2px;
-  height: 1.05em;
-  margin-left: 2px;
-  vertical-align: -0.15em;
-  background: currentColor;
-  opacity: 0.7;
 }
 
 .lp-thinking {
@@ -3458,35 +3403,144 @@ body.nav-open {
   }
 }
 
-.lp-source {
-  justify-self: start;
-  margin-top: 10px;
-  padding: 4px 10px;
-  border-radius: 999px;
-  border: 1px solid var(--lp-line);
-  background: var(--lp-demo-bg);
-  font-size: 12.5px;
-  font-weight: 600;
+/* ---------- Przykład: zapytania według pilności (góra strony) ---------- */
+.lp-tdemo {
+  --tgap: 10px;
+}
+
+.lp-tdemo-body {
+  gap: 14px;
+}
+
+.lp-tdemo-status {
+  display: grid;
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 700;
   color: var(--lp-muted);
+}
+
+.lp-tdemo-state {
+  grid-area: 1 / 1;
   opacity: 0;
-  transform: translateY(6px);
+  transition: opacity 0.35s ease;
+}
+
+.lp-tdemo:is([data-phase="idle"], [data-phase="arrive"]) [data-for="in"],
+.lp-tdemo:is([data-phase="thinking"], [data-phase="rated"]) [data-for="think"],
+.lp-tdemo:is([data-phase="sorted"], [data-phase="done"]) [data-for="out"] {
+  opacity: 1;
+}
+
+.lp-tdemo-list {
+  display: grid;
+  gap: var(--tgap);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Wiersze mają tę samą wysokość (jedna linijka nadawcy i jedna tematu), więc przesunięcie
+   o „--shift” wierszy trafia dokładnie w nowe miejsce. */
+.lp-trow {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--lp-demo-bot);
+  transition: transform 0.85s var(--lp-ease), opacity 0.45s var(--lp-ease), box-shadow 0.4s ease;
+}
+
+.lp-trow.is-top {
+  z-index: 1;
+}
+
+.lp-trow-text {
+  display: grid;
+  flex: 1 1 auto;
+  min-width: 0;
+  gap: 2px;
+}
+
+.lp-trow-from,
+.lp-trow-subject {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.lp-trow-from {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--lp-kicker);
+}
+
+.lp-trow-subject {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.lp-trow .lp-pill {
+  transition: opacity 0.4s var(--lp-ease), transform 0.4s var(--lp-ease);
+}
+
+.lp-tdemo:is([data-phase="sorted"], [data-phase="done"]) .lp-trow {
+  transform: translateY(calc(var(--shift) * (100% + var(--tgap))));
+}
+
+.lp-tdemo:is([data-phase="sorted"], [data-phase="done"]) .lp-trow.is-top {
+  box-shadow: inset 3px 0 0 var(--lp-high-ink);
+}
+
+.lp-tdemo-after {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
   transition: opacity 0.5s var(--lp-ease), transform 0.5s var(--lp-ease);
 }
 
-.lp-source.is-on {
-  opacity: 1;
-  transform: none;
+.lp-tdemo-reason {
+  margin: 0;
+  font-size: 14.5px;
+  line-height: 1.5;
 }
 
-/* Z JavaScriptem rozmowa startuje pusta – bez mignięcia pełnego tekstu przed animacją.
-   Bez JavaScriptu (brak klasy „js”) od razu widać całość. */
-.js .lp-demo:not([data-ready]) .lp-msg,
-.js .lp-demo:not([data-ready]) .lp-source,
-.js .lp-demo:not([data-ready]) .lp-replay,
-.lp-demo[data-phase="idle"] .lp-msg,
-.lp-demo[data-phase="question"] .lp-msg-bot {
+.lp-tdemo-draft {
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--lp-line);
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--lp-muted);
+}
+
+/* Z JavaScriptem przykład startuje pusty – bez mignięcia gotowej listy przed animacją.
+   Bez JavaScriptu (brak klasy „js”) od razu widać posortowaną listę z uzasadnieniem. */
+.js .lp-tdemo:not([data-ready]) .lp-trow,
+.lp-tdemo[data-phase="idle"] .lp-trow,
+.lp-tdemo[data-phase="arrive"] .lp-trow:not(.is-in) {
   opacity: 0;
   transform: translateY(10px);
+}
+
+.js .lp-tdemo:not([data-ready]) .lp-pill,
+.lp-tdemo:is([data-phase="idle"], [data-phase="arrive"], [data-phase="thinking"]) .lp-pill {
+  opacity: 0;
+  transform: scale(0.85);
+}
+
+.js .lp-tdemo:not([data-ready]) .lp-tdemo-state,
+.js .lp-tdemo:not([data-ready]) .lp-replay {
+  opacity: 0;
+}
+
+.js .lp-tdemo:not([data-ready]) .lp-tdemo-after,
+.lp-tdemo:not([data-phase="done"]) .lp-tdemo-after {
+  opacity: 0;
+  transform: translateY(6px);
 }
 
 .lp-demo-foot {
@@ -4327,9 +4381,20 @@ body.nav-open {
     padding: 18px 14px 6px;
   }
 
-  .lp-msg {
-    max-width: 94%;
-    font-size: 15px;
+  /* Wąski ekran: temat w dwóch linijkach zamiast ucięcia. Każdy wiersz ma zawsze miejsce
+     na dwie linijki, więc wiersze mają tę samą wysokość i przesunięcie trafia na miejsce. */
+  .lp-trow {
+    padding: 11px 12px;
+  }
+
+  .lp-trow-subject {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    min-height: 2.8em;
+    font-size: 14.5px;
+    white-space: normal;
   }
 
   .lp-mini-brief {
@@ -4518,6 +4583,88 @@ body.nav-open {
   color: var(--lp-muted);
 }
 
+/* Piąta metryka: pytania o produkty z katalogu (kafelek + 5 najczęściej sprawdzanych). */
+.admin-products {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+  margin: -12px 0 28px;
+}
+
+.admin-products-top {
+  grid-column: span 3;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  padding: 20px 22px;
+  border-radius: 16px;
+  border: 1px solid var(--lp-line);
+  background: var(--surface);
+}
+
+.admin-products-top h2 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.admin-products-list {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.admin-products-list li {
+  display: grid;
+  grid-template-columns: 1.6em minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 4px 10px;
+  font-size: 14.5px;
+}
+
+.admin-products-rank {
+  font-weight: 700;
+  color: var(--lp-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.admin-products-name a {
+  font-weight: 600;
+  color: var(--lp-heading);
+  text-decoration: none;
+}
+
+.admin-products-name a:hover,
+.admin-products-name a:focus-visible {
+  text-decoration: underline;
+}
+
+.admin-products-count {
+  white-space: nowrap;
+  color: var(--lp-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.admin-products-bar {
+  grid-column: 2 / -1;
+  height: 6px;
+}
+
+.admin-products-bar i {
+  display: block;
+  height: 100%;
+  min-width: 6px;
+  border-radius: 0 4px 4px 0;
+  background: var(--chart-1);
+}
+
+.admin-products-empty {
+  margin: 0;
+  color: var(--lp-muted);
+}
+
 /* Wykresy dzień po dniu. */
 .admin-charts {
   display: grid;
@@ -4557,6 +4704,161 @@ body.nav-open {
 .admin-chart-area {
   width: 100%;
   min-width: 0;
+}
+
+/* Kolory serii na wykresach panelu – sprawdzone skryptem (pasmo jasności, nasycenie, rozróżnialność
+   przy zaburzeniach widzenia barw, kontrast z tłem): jasny motyw na #ffffff, ciemny na #171d25. */
+.admin-page {
+  --chart-1: #027dc7;
+  --chart-2: #0b9a6b;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .admin-page {
+    --chart-1: #3d9be6;
+    --chart-2: #1fb07f;
+  }
+}
+
+:root[data-theme="dark"] .admin-page {
+  --chart-1: #3d9be6;
+  --chart-2: #1fb07f;
+}
+
+/* Nad kafelkami: opis okresu i przełącznik 7 / 30 dni w jednym rzędzie. */
+.admin-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  margin-bottom: 8px;
+}
+
+.admin-toolbar .page-intro {
+  margin: 0;
+}
+
+.admin-period {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 12px;
+  border: 1px solid var(--lp-line);
+  background: var(--surface);
+}
+
+.admin-period a {
+  min-height: 36px;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 14px;
+  border-radius: 9px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--lp-ink);
+  text-decoration: none;
+}
+
+.admin-period a:hover {
+  background: var(--lp-bg-tint);
+}
+
+.admin-period a[aria-current="page"] {
+  background: var(--lp-navy);
+  color: #ffffff;
+}
+
+/* Kafelek „Tokeny”: wejście i wyjście; kolorowy kwadrat łączy liczbę z serią na wykresie. */
+.admin-tile-split {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--lp-ink);
+}
+
+.admin-tile-split > span,
+.admin-chart-legend > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.admin-swatch {
+  width: 10px;
+  height: 10px;
+  flex: none;
+  border-radius: 3px;
+}
+
+.admin-swatch-in {
+  background: var(--chart-1);
+}
+
+.admin-swatch-out {
+  background: var(--chart-2);
+}
+
+/* Kafelek „Koszty”: ile wywołań nie ma ceny (nie są w sumie). */
+.admin-tile-warn {
+  margin-top: 4px;
+  padding: 6px 10px;
+  border-radius: 9px;
+  background: var(--lp-mid-bg);
+  color: var(--lp-mid-ink);
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1.4;
+}
+
+.admin-chart-legend {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  width: 100%;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--lp-ink);
+}
+
+.admin-tooltip {
+  display: grid;
+  gap: 2px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 13px;
+}
+
+.admin-tooltip strong {
+  color: var(--heading);
+}
+
+.admin-tooltip-warn {
+  color: var(--lp-mid-ink);
+  font-weight: 650;
+}
+
+/* Tabela dzień po dniu pod wykresami (zwinięta). */
+.admin-day-table {
+  margin-top: 20px;
+}
+
+.admin-day-table summary {
+  cursor: pointer;
+  font-weight: 700;
+  color: var(--lp-heading);
+}
+
+.admin-day-table .mission-table-wrap {
+  margin-top: 12px;
+}
+
+.admin-day-table td {
+  font-variant-numeric: tabular-nums;
 }
 
 /* Użytkownicy: wyszukiwarka i tabela przewijana w poziomie na telefonie. */
@@ -4684,10 +4986,19 @@ body.nav-open {
   .admin-tiles {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+
+  .admin-products {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  }
+
+  .admin-products-top {
+    grid-column: auto;
+  }
 }
 
 @media (max-width: 760px) {
-  .admin-charts {
+  .admin-charts,
+  .admin-products {
     grid-template-columns: minmax(0, 1fr);
   }
 }

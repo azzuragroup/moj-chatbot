@@ -20,7 +20,8 @@ export type { UsageRecorder };
  *
  * Tabela api_usage: jeden wiersz na zapytanie w granicach limitów. Po wywołaniu modelu
  * uzupełniamy w nim model oraz tokeny wejściowe i wyjściowe (UsageRecorder) – liczby
- * z informacji o użyciu, którą zwraca AI SDK.
+ * z informacji o użyciu, którą zwraca AI SDK. W czacie dopisujemy też identyfikatory produktów
+ * z katalogu wskazanych z nazwy albo marki (catalog_products) – bez treści pytania.
  * - limit godzinowy: liczba wierszy tej osoby z ostatnich 60 minut (RATE_LIMIT_PER_HOUR, domyślnie 50),
  * - limit dzienny: suma tokenów tej osoby od północy czasu polskiego (DAILY_TOKEN_LIMIT, domyślnie 10 000).
  * Tabela ma RLS bez polityk, więc czytamy ją i zapisujemy kluczem secret (getSupabase) –
@@ -102,15 +103,24 @@ function apiUsageStore(db: Db, user: UsageUser): UsageStore {
   };
 }
 
-/** Uzupełnia w wierszu api_usage model i tokeny po wywołaniu modelu. */
+/**
+ * Uzupełnia w wierszu api_usage model i tokeny po wywołaniu modelu, a w czacie także
+ * produkty z katalogu wskazane z nazwy albo marki (catalog_products – same identyfikatory).
+ */
 function usageWriter(db: Db, usageId: number) {
-  return createUsageRecorder(async ({ model, inputTokens, outputTokens }) => {
-    const { error } = await db
-      .from("api_usage")
-      .update({ ...(model ? { model } : {}), input_tokens: inputTokens, output_tokens: outputTokens })
-      .eq("id", usageId);
-    if (error) console.error("[limit] nie udało się zapisać tokenów", error.code, error.message);
-  });
+  return createUsageRecorder(
+    async ({ model, inputTokens, outputTokens }) => {
+      const { error } = await db
+        .from("api_usage")
+        .update({ ...(model ? { model } : {}), input_tokens: inputTokens, output_tokens: outputTokens })
+        .eq("id", usageId);
+      if (error) console.error("[limit] nie udało się zapisać tokenów", error.code, error.message);
+    },
+    async (slugs) => {
+      const { error } = await db.from("api_usage").update({ catalog_products: slugs }).eq("id", usageId);
+      if (error) console.error("[limit] nie udało się zapisać produktów z katalogu", error.code, error.message);
+    },
+  );
 }
 
 /**

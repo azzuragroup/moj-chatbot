@@ -91,10 +91,10 @@ export default function Reel({ address }: { address: string | null }) {
           </p>
           <h1 className="rl-problem">
             <span className="rl-in" style={at(PROBLEM.start + 0.25)}>
-              Klient pyta o parametry,
+              Zapytania ofertowe giną w skrzynce,
             </span>{" "}
             <span className="rl-in rl-accent" style={at(PROBLEM.start + 0.55)}>
-              a Ty szukasz ich w katalogach.
+              a pilne czekają razem z resztą.
             </span>
           </h1>
         </section>

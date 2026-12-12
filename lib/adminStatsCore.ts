@@ -6,6 +6,24 @@ import { z } from "zod";
 
 export const DAYS = 7;
 
+/** Okresy do wyboru na pulpicie: 7 albo 30 dni (adres ?okres=30). */
+export const PERIODS = [7, 30] as const;
+export type PeriodDays = (typeof PERIODS)[number];
+
+/** Okres z adresu – tylko „30” zmienia domyślne 7 dni; każda inna wartość to 7. */
+export function parsePeriod(raw: string | string[] | undefined): PeriodDays {
+  return raw === "30" ? 30 : 7;
+}
+
+/** Polska odmiana liczebnika: 1 wywołanie, 2–4 wywołania, 5+ wywołań (12–14 wywołań, 22 wywołania). */
+export function plural(n: number, one: string, few: string, many: string): string {
+  const abs = Math.abs(n);
+  if (abs === 1) return one;
+  const tens = abs % 100;
+  const units = abs % 10;
+  return units >= 2 && units <= 4 && (tens < 12 || tens > 14) ? few : many;
+}
+
 /** Zdarzenia zapisywane przez sam panel – nie są „zablokowanymi próbami” użytkownika. */
 export const ADMIN_EVENT_KINDS = ["blokada konta", "odblokowanie konta"] as const;
 
@@ -21,17 +39,24 @@ export function warsawDateKey(date: Date | string): string {
   return warsawKey.format(typeof date === "string" ? new Date(date) : date);
 }
 
-/** Klucze 7 ostatnich dni (czas polski), od najstarszego do dzisiaj. Liczone na kalendarzu – bez kłopotów ze zmianą czasu. */
+/** Klucze ostatnich dni (domyślnie 7, czas polski), od najstarszego do dzisiaj. Liczone na kalendarzu – bez kłopotów ze zmianą czasu. */
 export function lastDayKeys(now: Date, days = DAYS): string[] {
   const [y, m, d] = warsawDateKey(now).split("-").map(Number);
   return Array.from({ length: days }, (_, i) => new Date(Date.UTC(y, m - 1, d - (days - 1 - i))).toISOString().slice(0, 10));
 }
 
 const shortDay = new Intl.DateTimeFormat("pl-PL", { timeZone: "UTC", weekday: "short", day: "numeric", month: "numeric" });
+const compactDay = new Intl.DateTimeFormat("pl-PL", { timeZone: "UTC", day: "numeric", month: "numeric" });
+const titleDay = new Intl.DateTimeFormat("pl-PL", { timeZone: "UTC", weekday: "long", day: "numeric", month: "long" });
 
-/** Podpis dnia na wykresie, np. „pon., 7.12”. */
-export function dayLabel(key: string): string {
-  return shortDay.format(new Date(`${key}T12:00:00Z`));
+/** Podpis dnia na osi wykresu: „pon., 7.12” (7 dni) albo krótko „7.12” (30 dni – mniej miejsca). */
+export function dayLabel(key: string, compact = false): string {
+  return (compact ? compactDay : shortDay).format(new Date(`${key}T12:00:00Z`));
+}
+
+/** Pełna nazwa dnia do podpowiedzi i tabeli, np. „poniedziałek, 7 grudnia”. */
+export function dayTitle(key: string): string {
+  return titleDay.format(new Date(`${key}T12:00:00Z`));
 }
 
 const longDay = new Intl.DateTimeFormat("pl-PL", { timeZone: "UTC", day: "numeric", month: "long", year: "numeric" });
@@ -53,6 +78,8 @@ export type UsageRow = {
   model: string | null;
   input_tokens: number | null;
   output_tokens: number | null;
+  /** Produkty z katalogu wskazane z nazwy albo marki w tym pytaniu (tylko pulpit czyta tę kolumnę). */
+  catalog_products?: string[] | null;
 };
 export type ConversationRow = { created_at: string; user_id: string | null };
 export type EventRow = { created_at: string; user_id: string | null; kind: string };
@@ -62,22 +89,38 @@ export type CostFn = (model: string | null, input: number, output: number) => nu
 export type DayPoint = {
   day: string;
   label: string;
+  title: string;
   users: number;
   conversations: number;
   tokens: number;
+  inputTokens: number;
+  outputTokens: number;
   /** Szacunek z wywołań z ceną; dzień bez wywołań = 0. */
   cost: number;
   /** Wywołania z tokenami, ale bez ceny modelu (nie wliczone do kosztu). */
   unpriced: number;
 };
 
+/** Od tego dnia (czas polski) czat zapisuje produkty z katalogu wskazane z nazwy albo marki. */
+export const PRODUCTS_COUNTED_SINCE = "2026-12-10";
+export const TOP_PRODUCTS = 5;
+
+export type ProductCount = { slug: string; questions: number };
+
 export type DashboardData = {
   days: DayPoint[];
   period: string;
+  /** Piąta metryka, osobno od czterech głównych: pytania w czacie o produkty wskazane z nazwy albo marki. */
+  products: {
+    questions: number;
+    top: ProductCount[];
+  };
   totals: {
     users: number;
     conversations: number;
     tokens: number;
+    inputTokens: number;
+    outputTokens: number;
     /** null = nie da się policzyć (są wywołania z tokenami, ale żadne nie ma ceny). */
     cost: number | null;
     unpriced: number;
@@ -86,15 +129,17 @@ export type DashboardData = {
 };
 
 /**
- * Cztery metryki z 7 dni, dzień po dniu (czas polski). Dzień bez danych ma zera.
+ * Cztery metryki z wybranego okresu (7 albo 30 dni), dzień po dniu (czas polski). Dzień bez danych ma zera.
  * - użytkownicy: różne osoby z co najmniej jednym wywołaniem modelu (api_usage),
  * - rozmowy: nowe rozmowy (conversations.created_at),
- * - tokeny: wejście + wyjście (api_usage),
- * - koszty: szacunek z tokenów i cennika (lib/modelPrices.ts).
+ * - tokeny: wejście (input_tokens) i wyjście (output_tokens) osobno oraz razem (api_usage),
+ * - koszty: szacunek z tokenów i cennika (lib/modelPrices.ts); wywołania bez ceny liczone osobno.
+ * Osobno (nie zmienia czterech liczb): pytania o produkty z katalogu wskazane z nazwy albo marki
+ * (api_usage.catalog_products) i 5 najczęściej sprawdzanych produktów.
  */
 export function buildDashboard(keys: string[], usage: UsageRow[], conversations: ConversationRow[], cost: CostFn): DashboardData {
   const byDay = new Map(
-    keys.map((k) => [k, { users: new Set<string>(), conversations: 0, tokens: 0, cost: 0, unpriced: 0 }]),
+    keys.map((k) => [k, { users: new Set<string>(), conversations: 0, inputTokens: 0, outputTokens: 0, cost: 0, unpriced: 0 }]),
   );
   const allUsers = new Set<string>();
   let tokenCalls = 0;
@@ -108,7 +153,8 @@ export function buildDashboard(keys: string[], usage: UsageRow[], conversations:
     const output = Number(r.output_tokens ?? 0);
     day.users.add(r.user_id);
     allUsers.add(r.user_id);
-    day.tokens += input + output;
+    day.inputTokens += input;
+    day.outputTokens += output;
     if (input + output > 0) tokenCalls++;
     const c = cost(r.model, input, output);
     if (c === null) {
@@ -124,18 +170,48 @@ export function buildDashboard(keys: string[], usage: UsageRow[], conversations:
     if (day) day.conversations++;
   }
 
+  // Pytania o produkty: wiersz czatu z co najmniej jednym produktem; produkt liczy się raz na pytanie.
+  let productQuestions = 0;
+  const perProduct = new Map<string, number>();
+  for (const r of usage) {
+    if (!byDay.has(warsawDateKey(r.created_at)) || !Array.isArray(r.catalog_products)) continue;
+    const slugs = new Set(r.catalog_products.filter((s) => typeof s === "string" && s.length > 0));
+    if (slugs.size === 0) continue;
+    productQuestions++;
+    for (const slug of slugs) perProduct.set(slug, (perProduct.get(slug) ?? 0) + 1);
+  }
+  const top = [...perProduct]
+    .map(([slug, questions]) => ({ slug, questions }))
+    .sort((a, b) => b.questions - a.questions || a.slug.localeCompare(b.slug))
+    .slice(0, TOP_PRODUCTS);
+
+  const compact = keys.length > DAYS;
   const days = keys.map((k) => {
     const d = byDay.get(k)!;
-    return { day: k, label: dayLabel(k), users: d.users.size, conversations: d.conversations, tokens: d.tokens, cost: d.cost, unpriced: d.unpriced };
+    return {
+      day: k,
+      label: dayLabel(k, compact),
+      title: dayTitle(k),
+      users: d.users.size,
+      conversations: d.conversations,
+      tokens: d.inputTokens + d.outputTokens,
+      inputTokens: d.inputTokens,
+      outputTokens: d.outputTokens,
+      cost: d.cost,
+      unpriced: d.unpriced,
+    };
   });
   const totalCost = days.reduce((s, d) => s + d.cost, 0);
   return {
     days,
     period: periodLabel(keys),
+    products: { questions: productQuestions, top },
     totals: {
       users: allUsers.size,
       conversations: days.reduce((s, d) => s + d.conversations, 0),
       tokens: days.reduce((s, d) => s + d.tokens, 0),
+      inputTokens: days.reduce((s, d) => s + d.inputTokens, 0),
+      outputTokens: days.reduce((s, d) => s + d.outputTokens, 0),
       cost: tokenCalls > 0 && pricedCalls === 0 ? null : totalCost,
       unpriced: unpricedTotal,
       calls: usage.length,

@@ -1364,3 +1364,93 @@ export function szukajProduktow(zapytanie: string, limit = 5): Produkt[] {
 
 export const MARKI = [...new Set(PRODUKTY.map((p) => p.marka))];
 
+
+const PO_SLUGU = new Map(PRODUKTY.map((p) => [p.slug, p]));
+
+/** Produkt z katalogu po identyfikatorze (np. „plyta-boardex”) albo undefined. */
+export function produktPoSlugu(slug: string): Produkt | undefined {
+  return PO_SLUGU.get(slug);
+}
+
+/**
+ * Słowa z nazw produktów, które opisują rodzaj albo materiał, a nie wskazują konkretnego produktu.
+ * „azzura” to też nazwa firmy, a „plast” pasuje do „plastik”, więc same nie wskazują produktu.
+ */
+const SLOWA_OGOLNE = new Set([
+  "azzura",
+  "kolekcja",
+  "podlog",
+  "spc",
+  "panel",
+  "panele",
+  "scienne",
+  "system",
+  "elewacyjny",
+  "plyta",
+  "plyty",
+  "cementowo",
+  "drzazgowa",
+  "opalane",
+  "drewno",
+  "sklejka",
+  "sklejki",
+  "laminowane",
+  "dachowy",
+  "poliweglan",
+  "poliweglanu",
+  "komorowy",
+  "lity",
+  "lita",
+  "pmma",
+  "akrylowa",
+  "trapezowa",
+  "petg",
+  "plast",
+]);
+
+/**
+ * Nazwa własna w zapytaniu: dokładnie albo z polską końcówką („BoardeXu”, „Tromera”),
+ * ale nie dłuższe słowo, które tylko zaczyna się tak samo („primer” to nie „Prime”).
+ */
+const KONCOWKI = /^(a|u|y|i|e|em|ie|om|ach|ami|owi|ow)$/;
+const nazwaWlasnaPasuje = (slowo: string, nazwy: string[]) =>
+  nazwy.some((w) => slowo === w || (slowo.startsWith(w) && KONCOWKI.test(slowo.slice(w.length))));
+
+const NAZWY = new Map(
+  POLA.map((f) => {
+    const wszystkie = [...new Set([...f.nazwa, ...f.marka])].filter((s) => s.length >= 3);
+    return [f.p.slug, { wszystkie, wlasne: wszystkie.filter((s) => !SLOWA_OGOLNE.has(s)) }];
+  }),
+);
+
+/**
+ * Produkty wskazane w zapytaniu z nazwy albo marki (statystyka w panelu administratora).
+ * Liczy się produkt z wyniku wyszukiwania, gdy w zapytaniu jest jego nazwa własna albo marka
+ * (np. „BoardeX”, „Tromer”), a nie tylko ogólne słowo („płyta”, „elewacja”, „poliwęglan”).
+ * Gdy jeden produkt pasuje do większej liczby słów z zapytania niż inne (np. „Tromer Mood”
+ * albo „Masaf poliwęglan komorowy”), liczymy tylko ten dokładniejszy.
+ * Zwraca identyfikatory (slug), bez treści zapytania.
+ */
+export function wskazaneProdukty(zapytanie: string, produkty: Produkt[]): string[] {
+  const slowa = [...new Set(slowaZ(zapytanie).filter((s) => s.length >= 3))];
+  const trafienia = produkty.flatMap((p) => {
+    const n = NAZWY.get(p.slug);
+    if (!n || !slowa.some((s) => nazwaWlasnaPasuje(s, n.wlasne))) return [];
+    return [{ slug: p.slug, slowa: new Set(slowa.filter((s) => pasuje(s, n.wszystkie))) }];
+  });
+  const dokladniejszy = (a: Set<string>, b: Set<string>) => a.size > b.size && [...b].every((s) => a.has(s));
+  const wybrane = trafienia.filter((t) => !trafienia.some((inny) => dokladniejszy(inny.slowa, t.slowa)));
+  return [...new Set(wybrane.map((t) => t.slug))];
+}
+
+/**
+ * Produkty, o które osoba pyta z nazwy albo marki – z jej własnych słów, nie z zapytania,
+ * które model wpisał do katalogu (model potrafi sam wpisać nazwę przy ogólnym pytaniu
+ * albo ją pominąć). Kandydaci to wynik wyszukiwania w katalogu dla tego pytania, więc
+ * sama marka („Tromer”) daje najwyżej 5 jej produktów. Tekst pytania zostaje w pamięci
+ * na czas zapytania; wynik to same identyfikatory.
+ */
+export function produktyZPytania(pytanie: string): string[] {
+  const tekst = pytanie.slice(0, 4000);
+  return wskazaneProdukty(tekst, szukajProduktow(tekst));
+}

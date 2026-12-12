@@ -1,7 +1,7 @@
 import { NavIconSvg } from "@/components/NavIcons";
-import { EXAMPLE_ANSWER, EXAMPLE_QUESTION, EXAMPLE_SOURCE, PRODUCT_NAME } from "@/lib/product";
-import ChatDemo from "./ChatDemo";
+import { EXAMPLE_QUESTION, PRODUCT_NAME, TRIAGE_EXAMPLE, TRIAGE_EXAMPLE_REASON } from "@/lib/product";
 import RevealController from "./RevealController";
+import TriageDemo from "./TriageDemo";
 
 /**
  * Strona powitalna dla osób niezalogowanych (adres /). Treść zgodna z PRODUKT.md i z tym,
@@ -154,7 +154,7 @@ export default function Landing() {
             </div>
 
             <div className="lp-hero-demo">
-              <ChatDemo question={EXAMPLE_QUESTION} answer={EXAMPLE_ANSWER} source={EXAMPLE_SOURCE} />
+              <TriageDemo mails={TRIAGE_EXAMPLE} reason={TRIAGE_EXAMPLE_REASON} />
             </div>
           </div>
         </section>

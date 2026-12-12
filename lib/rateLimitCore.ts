@@ -194,11 +194,19 @@ export type UsageTotals = { model: string | null; inputTokens: number; outputTok
 export type UsageRecorder = {
   add(model: string | null | undefined, usage: TokenUsage | null | undefined): Promise<void>;
   totals(): UsageTotals;
+  /**
+   * Produkty z katalogu wskazane z nazwy albo marki w tym zapytaniu (identyfikatory, bez treści pytania).
+   * Zapisywane w kolumnie api_usage.catalog_products – statystyka w panelu administratora.
+   */
+  products(slugs: Iterable<string>): Promise<void>;
 };
 
 const asCount = (n: number | undefined) => (typeof n === "number" && Number.isFinite(n) && n > 0 ? Math.round(n) : 0);
 
-export function createUsageRecorder(write: (totals: UsageTotals) => Promise<void>): UsageRecorder {
+export function createUsageRecorder(
+  write: (totals: UsageTotals) => Promise<void>,
+  writeProducts?: (slugs: string[]) => Promise<void>,
+): UsageRecorder {
   const models: string[] = [];
   let inputTokens = 0;
   let outputTokens = 0;
@@ -212,6 +220,13 @@ export function createUsageRecorder(write: (totals: UsageTotals) => Promise<void
       outputTokens += asCount(usage?.outputTokens);
       const snapshot = totals();
       queue = queue.then(() => write(snapshot)).catch(() => {});
+      return queue;
+    },
+    products(slugs) {
+      const list = [...new Set(slugs)].filter(Boolean).sort();
+      if (list.length === 0 || !writeProducts) return queue;
+      // Osobny zapis: błąd tutaj nie może zgubić tokenów (limit dzienny).
+      queue = queue.then(() => writeProducts(list)).catch(() => {});
       return queue;
     },
   };

@@ -12,6 +12,7 @@ import {
   buildUserRows,
   lastDayKeys,
   periodLabel,
+  type PeriodDays,
   warsawDateKey,
   type Account,
   type BanRequest,
@@ -50,31 +51,37 @@ async function allRows<T>(query: (from: number, to: number) => PromiseLike<{ dat
   return rows;
 }
 
-/** Początek najstarszego z 7 dni (północ czasu polskiego). */
+/** Początek najstarszego dnia okresu (północ czasu polskiego). */
 function rangeStart(keys: string[]): Date {
   return warsawDayStart(new Date(`${keys[0]}T12:00:00Z`));
 }
 
-const usageSince = (db: Db, since: Date) =>
+const USAGE_COLUMNS = "created_at, user_id, model, input_tokens, output_tokens";
+
+/** withProducts: także produkty z katalogu (tylko pulpit; same identyfikatory, bez treści pytań). */
+const usageSince = (db: Db, since: Date, withProducts = false) =>
   allRows<UsageRow>(
     (from, to) =>
       db
         .from("api_usage")
-        .select("created_at, user_id, model, input_tokens, output_tokens")
+        .select(withProducts ? `${USAGE_COLUMNS}, catalog_products` : USAGE_COLUMNS)
         .gte("created_at", since.toISOString())
         .order("id", { ascending: true })
         .range(from, to),
     "api_usage",
   );
 
-/** Cztery metryki z 7 dni i wykresy dzień po dniu. null = brak konfiguracji albo błąd odczytu. */
-export async function loadAdminDashboard(now: Date = new Date()): Promise<DashboardData | null> {
+/**
+ * Cztery metryki z 7 albo 30 dni, wykresy dzień po dniu i pytania o produkty z katalogu.
+ * null = brak konfiguracji albo błąd odczytu.
+ */
+export async function loadAdminDashboard(days: PeriodDays = 7, now: Date = new Date()): Promise<DashboardData | null> {
   const db = getSupabase();
   if (!db) return null;
-  const keys = lastDayKeys(now);
+  const keys = lastDayKeys(now, days);
   const since = rangeStart(keys);
   const [usage, conversations] = await Promise.all([
-    usageSince(db, since),
+    usageSince(db, since, true),
     allRows<ConversationRow>(
       (from, to) =>
         db

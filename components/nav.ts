@@ -65,7 +65,7 @@ export const NAV_GROUPS: NavGroup[] = [
     label: "Konto",
     items: [
       { href: "/profile", label: "Profil", icon: "profile", title: "Profil", description: "To, co asystent o Tobie pamięta – możesz to poprawić albo usunąć." },
-      { href: "/admin/dashboard", label: "Panel", icon: "panel", title: "Panel administratora", description: "Użytkownicy, rozmowy, tokeny i koszty z ostatnich 7 dni.", adminOnly: true, activePrefix: "/admin/" },
+      { href: "/admin/dashboard", label: "Panel", icon: "panel", title: "Panel administratora", description: "Użytkownicy, rozmowy, tokeny i koszty.", adminOnly: true, activePrefix: "/admin/" },
     ],
   },
 ];

@@ -146,6 +146,30 @@ async function callAt(store, user, now, tokens) {
   return r;
 }
 
+test("rejestr użycia: produkty z katalogu bez powtórek, błąd ich zapisu nie gubi tokenów", async () => {
+  const writes = [];
+  const usage = createUsageRecorder(
+    async (t) => writes.push(["tokeny", t.inputTokens, t.outputTokens]),
+    async (slugs) => {
+      writes.push(["produkty", slugs]);
+      throw new Error("brak kolumny");
+    },
+  );
+  await usage.add("m", { inputTokens: 10, outputTokens: 2 });
+  await usage.products(new Set(["tromer-mood", "plyta-boardex"]));
+  await usage.products(["plyta-boardex", "plyta-boardex", ""]);
+  await usage.products([]); // nic do zapisania
+  await usage.add("m", { inputTokens: 5, outputTokens: 1 });
+  assert.deepEqual(writes, [
+    ["tokeny", 10, 2],
+    ["produkty", ["plyta-boardex", "tromer-mood"]],
+    ["produkty", ["plyta-boardex"]],
+    ["tokeny", 15, 3],
+  ]);
+  // Bez funkcji zapisu produktów (inne miejsca z modelem) – nic się nie dzieje.
+  await createUsageRecorder(async () => {}).products(["fibrex"]);
+});
+
 test("limit dzienny: zużycie z wczoraj się nie liczy, przy 10 000 tokenów dzisiaj kolejne wywołanie jest odrzucane", async () => {
   const store = tokenStore();
   // Wczoraj 23:30 czasu polskiego (4.12, zima UTC+1): całe 10 000 tokenów.

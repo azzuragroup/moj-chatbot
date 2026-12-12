@@ -37,7 +37,8 @@ import { kalkulator } from "./calculator";
 import { createNotesTool } from "./notes";
 import { sprawdzFirme } from "./company";
 import { createDiagnosticsTool } from "./diagnostics";
-import { katalogProduktow } from "./catalog";
+import { createCatalogTool } from "./catalog";
+import { produktyZPytania } from "./catalogData";
 import { createInstagramTool } from "./instagramTool";
 import { MAX_STEPS, hitStepLimit, isLastStep } from "./steps";
 import { webSearchTool } from "./model";
@@ -115,6 +116,10 @@ export async function runChat(
     if (leak) void blocked("notatka: znacznik albo fragment instrukcji agenta");
     return leak;
   };
+  // Statystyka w panelu administratora: czy asystent w tej odpowiedzi sprawdził katalog.
+  // Liczymy produkty wskazane z nazwy albo marki w pytaniu osoby (nie w zapytaniu modelu do katalogu).
+  // Stan żyje tylko w tym zapytaniu; do api_usage trafiają same identyfikatory, bez treści pytania.
+  let catalogChecked = false;
   const baseTools = {
     // Wyszukiwanie wykonuje OpenRouter po swojej stronie (server tool) – definicja w lib/model.ts.
     web_search: webSearchTool(apiKey),
@@ -128,7 +133,9 @@ export async function runChat(
     sprawdzFirme,
     zapiszProfil: createZapiszProfilTool(db, () => void blocked("profil: znacznik albo fragment instrukcji agenta")),
     searchKnowledge: createSearchKnowledgeTool(db, usage ?? undefined),
-    katalogProduktow,
+    katalogProduktow: createCatalogTool(() => {
+      catalogChecked = true;
+    }),
     postInstagram: createInstagramTool(apiKey, imageLimit),
     generujObraz: createImageTool(apiKey, imageLimit),
   };
@@ -177,6 +184,12 @@ export async function runChat(
     // Rejestr użycia: tokeny łącznie ze wszystkich kroków odpowiedzi (totalUsage w onEnd, AI SDK 7).
     onEnd: async ({ totalUsage }) => {
       await usage?.add(modelId, totalUsage);
+      if (catalogChecked) {
+        const named = produktyZPytania(userText);
+        // Diagnostyka bez treści: sama liczba produktów.
+        console.info("[statystyka] katalog sprawdzony", { produktyZNazwy: named.length });
+        if (named.length > 0) await usage?.products(named);
+      }
     },
     tools,
     stopWhen: isStepCount(MAX_STEPS),

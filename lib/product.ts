@@ -1,18 +1,25 @@
 /**
  * Teksty produktu w jednym miejscu (zgodne z PRODUKT.md): przykładowe pytanie dla strony
- * powitalnej i dla czatu po zalogowaniu oraz przykładowa odpowiedź do animacji na stronie powitalnej.
+ * powitalnej i dla czatu po zalogowaniu oraz przykład sortowania zapytań do animacji na górze
+ * strony powitalnej.
  *
- * Odpowiedź pokazuje tylko dane z katalogu produktów aplikacji (lib/catalogData.ts, „Płyta BoardeX”):
- * klasa reakcji na ogień A1 – niepalna (EN 13501-1) i zastosowania z karty produktu.
- * Po zmianie katalogu sprawdź, czy ten tekst nadal się zgadza.
+ * Przykład sortowania trzyma się zasad priorytetu z polecenia dla triage (lib/prompt.ts):
+ * wstrzymane prace przez brak towaru = wysoki, konkretne zapytanie ofertowe bez pilnego
+ * terminu = średni, ogólne pytanie bez terminu = niski. Po zmianie tych zasad sprawdź przykład.
  */
 export const PRODUCT_NAME = "Asystent AI Azzura Group";
 
 export const EXAMPLE_QUESTION =
   "Jaka jest klasa reakcji na ogień płyty BoardeX i do jakich zastosowań się nadaje?";
 
-export const EXAMPLE_ANSWER =
-  "Płyta BoardeX ma klasę reakcji na ogień A1, czyli jest niepalna (EN 13501-1). " +
-  "Nadaje się do elewacji wentylowanych, sufitów podwieszanych, ścianek działowych i konstrukcji suchej zabudowy.";
+export type TriageExampleMail = { nadawca: string; temat: string; priorytet: "wysoki" | "średni" | "niski" };
 
-export const EXAMPLE_SOURCE = "Źródło: katalog produktów Azzura Group";
+/** Trzy zapytania w kolejności przyjścia (najstarsze pierwsze). Najpilniejsze przychodzi ostatnie. */
+export const TRIAGE_EXAMPLE: readonly TriageExampleMail[] = [
+  { nadawca: "Klient indywidualny", temat: "Prośba o katalog na przyszły sezon", priorytet: "niski" },
+  { nadawca: "Biuro projektowe", temat: "Wycena płyt elewacyjnych do hali", priorytet: "średni" },
+  { nadawca: "Wykonawca elewacji", temat: "Brakuje płyt, prace na budowie stoją", priorytet: "wysoki" },
+];
+
+/** Uzasadnienie priorytetu najpilniejszego zapytania – jedno zdanie, jak w aplikacji. */
+export const TRIAGE_EXAMPLE_REASON = "Prace na budowie stoją przez brak towaru.";
