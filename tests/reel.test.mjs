@@ -52,10 +52,10 @@ test("adres aplikacji: sama domena (i ścieżka), a bez zmiennej albo przy złym
 });
 
 test("bez logowania: /, /rolka, logowanie; reszta (także /misje i /admin/security) wymaga logowania", () => {
-  for (const path of ["/", "/rolka", "/login", "/login/reset", "/auth/callback"]) {
+  for (const path of ["/", "/rolka", "/login", "/login/reset", "/auth/callback", "/manifest.webmanifest", "/apple-icon", "/opengraph-image"]) {
     assert.equal(isPublicPath(path), true, path);
   }
-  for (const path of ["/misje", "/admin/security", "/admin/dashboard", "/rolka/cokolwiek", "/rolkaa", "/history", "/loginx"]) {
+  for (const path of ["/misje", "/admin/security", "/admin/dashboard", "/rolka/cokolwiek", "/rolkaa", "/history", "/loginx", "/opengraph-image/x", "/apple-icon-x", "/manifest.webmanifest/x"]) {
     assert.equal(isPublicPath(path), false, path);
   }
 });

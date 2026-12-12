@@ -133,9 +133,12 @@ function RecentRuns({ runs, error, openId, onOpen }: { runs: MissionRun[] | null
       {error ? (
         <p className="error">{error}</p>
       ) : runs === null ? (
-        <p className="triage-hint">Wczytuję…</p>
+        <p className="loading-state" role="status">
+          <span className="spinner" aria-hidden="true" />
+          Wczytuję ostatnie wykonania…
+        </p>
       ) : runs.length === 0 ? (
-        <p className="triage-hint">Nie ma jeszcze zapisanych wykonań tej misji.</p>
+        <p className="triage-hint">Nie ma jeszcze zapisanych wykonań tej misji. Po uruchomieniu misji wynik zapisze się tutaj.</p>
       ) : (
         <ul>
           {runs.map((r) => (

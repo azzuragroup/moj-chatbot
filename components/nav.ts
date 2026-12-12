@@ -34,7 +34,7 @@ export const NAV_GROUPS: NavGroup[] = [
   {
     label: "Rozmowa",
     items: [
-      { href: "/", label: "Czat", icon: "chat", title: "Czat", description: "Rozmawiaj z asystentem Azzura Group – odpowiada na pytania, korzysta z bazy wiedzy i narzędzi." },
+      { href: "/", label: "Czat", icon: "chat", title: "Czat", description: "Zapytaj o produkt Azzura, np. o klasę reakcji na ogień albo zastosowania. Odpowiedź dostaniesz z linkiem do strony produktu." },
       { href: "/history", label: "Historia", icon: "history", title: "Historia rozmów", description: "Najnowsze rozmowy są na górze – kliknij rozmowę, żeby do niej wrócić." },
       { href: "/upload", label: "Baza wiedzy", icon: "knowledge", title: "Baza wiedzy", description: "Dokumenty, z których asystent korzysta, gdy odpowiada na pytania.", adminOnly: true },
     ],
@@ -43,7 +43,7 @@ export const NAV_GROUPS: NavGroup[] = [
     label: "Analiza",
     items: [
       { href: "/analiza", label: "Analiza wiadomości", icon: "analyze", title: "Analiza wiadomości", description: "Wklej wiadomość klienta, a asystent przygotuje szkic odpowiedzi." },
-      { href: "/email-triage", label: "Triage", icon: "triage", title: "Sortowanie maili", description: "Asystent przypisuje maile do kategorii, nadaje priorytet i przygotowuje szkice odpowiedzi." },
+      { href: "/email-triage", label: "Sortowanie maili", icon: "triage", title: "Sortowanie maili", description: "Wklej zapytania z ostatnich dni. Asystent oceni pilność każdego, podpowie kolejny krok i przygotuje szkic odpowiedzi." },
       { href: "/porownanie", label: "Porównanie", icon: "compare", title: "Porównanie odpowiedzi", description: "Ta sama zagadka rozwiązana bez rozumowania i z rozumowaniem krok po kroku." },
     ],
   },
@@ -51,7 +51,7 @@ export const NAV_GROUPS: NavGroup[] = [
     label: "Agent",
     items: [
       { href: "/misje", label: "Misje", icon: "missions", title: "Misje agenta", description: "Agent sam wykonuje zadanie od początku do końca, a wynik zostawia do przeczytania." },
-      { href: "/briefings", label: "Briefingi", icon: "briefings", title: "Briefingi", description: "Poranne briefingi i notatki ze zdarzeń, wspólne dla całego zespołu." },
+      { href: "/briefings", label: "Briefingi", icon: "briefings", title: "Briefingi", description: "Poranny przegląd: pogoda w Rzeszowie, kursy EUR i USD oraz wiadomości z branży budowlanej. Wspólny dla całego zespołu." },
     ],
   },
   {

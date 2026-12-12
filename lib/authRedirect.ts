@@ -44,6 +44,13 @@ function safeNextPathRaw(value: unknown, fallback: string): string {
 /** Strony bez logowania tylko pod dokładnie tym adresem (bez podstron): strona powitalna i rolka. */
 const PUBLIC_PAGES = ["/", "/rolka"];
 
+/**
+ * Pliki opisu strony bez logowania (dokładnie te adresy, bez podstron): manifest, ikona iPhone'a
+ * i obraz podglądu linku. Nie zawierają danych osoby; podgląd linku pobierają serwisy bez logowania.
+ * Ikona app/icon.svg omija proxy.ts sama (rozszerzenie .svg).
+ */
+const PUBLIC_FILES = ["/manifest.webmanifest", "/apple-icon", "/opengraph-image"];
+
 /** Strony bez logowania razem z podstronami: logowanie i powroty z logowania. */
 const PUBLIC_PREFIXES = ["/login", "/auth"];
 
@@ -53,7 +60,7 @@ const PUBLIC_PREFIXES = ["/login", "/auth"];
  * „/rolka” nie pokazuje żadnych danych. Każdy inny adres, także „/rolka/cokolwiek”, wymaga logowania.
  */
 export function isPublicPath(pathname: string): boolean {
-  return PUBLIC_PAGES.includes(pathname) || PUBLIC_PREFIXES.some((p) => pathname === p || pathname.startsWith(`${p}/`));
+  return PUBLIC_PAGES.includes(pathname) || PUBLIC_FILES.includes(pathname) || PUBLIC_PREFIXES.some((p) => pathname === p || pathname.startsWith(`${p}/`));
 }
 
 /** Adres strony logowania z zapamiętanym celem (bez ?next dla strony głównej). */

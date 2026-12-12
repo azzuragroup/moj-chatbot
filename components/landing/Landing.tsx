@@ -1,5 +1,6 @@
 import { NavIconSvg } from "@/components/NavIcons";
 import { EXAMPLE_QUESTION, PRODUCT_NAME, TRIAGE_EXAMPLE, TRIAGE_EXAMPLE_REASON } from "@/lib/product";
+import ThemeToggle from "@/components/ThemeToggle";
 import RevealController from "./RevealController";
 import TriageDemo from "./TriageDemo";
 
@@ -118,6 +119,7 @@ export default function Landing() {
             </span>
           </a>
           <div className="lp-nav-actions">
+            <ThemeToggle compact />
             <a className="lp-nav-link" href={LOGIN}>
               Zaloguj się
             </a>

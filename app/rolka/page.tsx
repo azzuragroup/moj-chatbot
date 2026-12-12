@@ -1,6 +1,5 @@
 import type { Metadata, Viewport } from "next";
 import Reel from "@/components/reel/Reel";
-import { PRODUCT_NAME } from "@/lib/product";
 import { siteAddress } from "@/lib/reelCore";
 
 /**
@@ -10,7 +9,7 @@ import { siteAddress } from "@/lib/reelCore";
  */
 
 export const metadata: Metadata = {
-  title: `Rolka – ${PRODUCT_NAME}`,
+  title: "Rolka",
   description: "Krótka prezentacja asystenta: problem, trzy umiejętności i adres aplikacji.",
   robots: { index: false, follow: false },
 };

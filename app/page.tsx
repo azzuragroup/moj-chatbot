@@ -1,5 +1,6 @@
 import type { UIMessage } from "ai";
 import type { Metadata } from "next";
+import { PRODUCT_DESCRIPTION, PRODUCT_NAME } from "@/lib/product";
 import AppHeader from "@/components/AppHeader";
 import Chat from "@/components/Chat";
 import Landing from "@/components/landing/Landing";
@@ -12,9 +13,8 @@ import { WELCOME_MESSAGE_ID, greetingName, needsOnboarding, welcomeText } from "
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Asystent AI Azzura Group – najpierw pilne zapytania ofertowe",
-  description:
-    "Asystent dla handlowców i doradców technicznych Azzura Group: zapytania ofertowe ocenione według pilności, odpowiedzi o produktach z katalogu i poranny przegląd rynku.",
+  title: { absolute: `${PRODUCT_NAME} – najpierw pilne zapytania ofertowe` },
+  description: PRODUCT_DESCRIPTION,
 };
 
 export default async function Home({

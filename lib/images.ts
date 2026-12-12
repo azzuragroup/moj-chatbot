@@ -69,28 +69,29 @@ export function describeModelError(
   kind: "chat" | "image",
 ): string {
   const text = (message ?? "").toLowerCase();
+  // Zwykłe zdania dla osoby korzystającej z aplikacji – bez nazw usług, kluczy i zmiennych.
   const unavailable =
     kind === "image"
-      ? "Model obrazów jest teraz niedostępny. Spróbuj ponownie za chwilę."
-      : "Model jest teraz niedostępny. Spróbuj ponownie za chwilę.";
+      ? "Tworzenie obrazów jest teraz niedostępne. Spróbuj ponownie za chwilę."
+      : "Asystent jest teraz niedostępny. Spróbuj ponownie za chwilę.";
+  const askAdmin = "Asystent jest chwilowo niedostępny. Daj znać administratorowi aplikacji.";
   if (
     kind === "chat" &&
     (text.includes("image") || text.includes("vision") || text.includes("modalit"))
   ) {
-    return "Ustawiony model nie obsługuje zdjęć. Wybierz w OPENROUTER_MODEL model z obsługą obrazów (uzgodnij koszt).";
+    return "Asystent nie potrafi teraz odczytać zdjęć. Opisz sprawę tekstem albo daj znać administratorowi aplikacji.";
   }
   if (statusCode === 400) {
     return kind === "image"
-      ? "Dostawca odrzucił to zlecenie obrazu (np. opis lub ustawienia formatu). Zmień opis i spróbuj ponownie."
-      : "Dostawca odrzucił to zapytanie. Zmień treść i spróbuj ponownie.";
+      ? "Nie udało się przygotować obrazu z tym opisem. Zmień opis i spróbuj ponownie."
+      : "Nie udało się odpowiedzieć na tę wiadomość. Zmień treść i spróbuj ponownie.";
   }
-  if (statusCode === 401) return "Dostawca odrzucił klucz API. Sprawdź OPENROUTER_API_KEY.";
-  if (statusCode === 402) return "Brak środków na koncie OpenRouter.";
-  if (statusCode === 403) return "Ta treść została zablokowana przez dostawcę modelu.";
+  if (statusCode === 401 || statusCode === 402) return askAdmin;
+  if (statusCode === 403) return "Tej treści nie da się przetworzyć. Zmień treść i spróbuj ponownie.";
   if (statusCode === 404 || text.includes("no endpoints") || text.includes("not found")) {
     return unavailable;
   }
-  if (statusCode === 429) return "Za dużo zapytań. Spróbuj ponownie za chwilę.";
+  if (statusCode === 429) return "Za dużo zapytań naraz. Spróbuj ponownie za chwilę.";
   return unavailable;
 }
 

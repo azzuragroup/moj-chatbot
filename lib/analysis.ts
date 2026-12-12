@@ -170,7 +170,7 @@ export function classifyProviderError(
     kind: "provider",
     message:
       (status && byStatus[status]) ||
-      "Błąd dostawcy modelu. Spróbuj ponownie za chwilę.",
+      "Asystent jest teraz niedostępny. Spróbuj ponownie za chwilę.",
     issues: [],
   };
 }

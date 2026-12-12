@@ -1,7 +1,7 @@
 "use client";
 
 import { useHasShell } from "./AppShell";
-import ThemeSelect from "./ThemeSelect";
+import ThemeToggle from "./ThemeToggle";
 
 /**
  * Nagłówek strony bez menu (logowanie): logo, nazwa i wybór motywu.
@@ -22,11 +22,11 @@ export default function AppHeader() {
         <div>
           <p className="kicker">Azzura Group · asystent AI</p>
           <h1>Asystent AI Azzura Group</h1>
-          <p className="app-subtitle">Czat, maile, misje agenta i baza wiedzy dla zespołu</p>
+          <p className="app-subtitle">Dla handlowców i doradców technicznych Azzura Group</p>
         </div>
       </div>
       <div className="app-controls">
-        <ThemeSelect />
+        <ThemeToggle />
       </div>
     </header>
   );

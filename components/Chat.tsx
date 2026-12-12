@@ -7,6 +7,8 @@ import { prepareImage, stripOldImages } from "./chatImages";
 import { collectSources, stepSequence } from "./toolSequence";
 import { knowledgeSources, percent } from "./knowledgeSources";
 import { splitLinks } from "./links";
+import { friendlyError } from "./errorText";
+import { useCurrentUser } from "./CurrentUser";
 import InstagramPost, { type InstagramPostOutput } from "./InstagramPost";
 import AppHeader from "./AppHeader";
 import MarkdownText from "./MarkdownText";
@@ -78,6 +80,7 @@ export default function Chat({
   userName = null,
   onboarding = false,
 }: ChatProps) {
+  const currentUser = useCurrentUser();
   const [input, setInput] = useState("");
   const [image, setImage] = useState<FileUIPart | null>(null);
   const [imageError, setImageError] = useState("");
@@ -234,7 +237,7 @@ export default function Chat({
                   return <div key={i} className="note">Przygotowuję post na Instagram…</div>;
                 }
                 if (p.state === "output-error") {
-                  return <div key={i} className="error">Błąd: nie udało się przygotować posta.</div>;
+                  return <div key={i} className="error">Nie udało się przygotować posta. Spróbuj ponownie albo zmień opis.</div>;
                 }
                 if (p.state === "output-available") {
                   return <InstagramPost key={i} output={p.output as InstagramPostOutput} />;
@@ -245,7 +248,7 @@ export default function Chat({
                   return <div key={i} className="note">Generuję obraz…</div>;
                 }
                 if (p.state === "output-error") {
-                  return <div key={i} className="error">Błąd: nie udało się wygenerować obrazu.</div>;
+                  return <div key={i} className="error">Nie udało się przygotować obrazu. Spróbuj ponownie albo zmień opis.</div>;
                 }
                 if (p.state === "output-available") {
                   return <GeneratedImage key={i} output={p.output as ImageToolOutput} />;
@@ -292,7 +295,7 @@ export default function Chat({
         )}
         {error && (
           <div role="alert" className="error">
-            Błąd: {error.message}
+            {friendlyError(error)}
           </div>
         )}
       </section>
@@ -300,7 +303,7 @@ export default function Chat({
       <div className="composer">
         {imageError && (
           <div role="alert" className="error">
-            Błąd: {imageError}
+            {friendlyError(imageError)}
           </div>
         )}
         {text.length > MAX_IMAGE_PROMPT && (
@@ -325,9 +328,12 @@ export default function Chat({
             Wiadomość
           </label>
           <div className="composer-links">
-            <a className="button-secondary inline-btn" href="/upload">
-              Baza wiedzy
-            </a>
+            {/* Bazę wiedzy zmienia tylko administrator – pozostałym link prowadziłby do „Brak dostępu”. */}
+            {currentUser?.isAdmin && (
+              <a className="button-secondary inline-btn" href="/upload">
+                Baza wiedzy
+              </a>
+            )}
             <button
               type="button"
               className="button-secondary inline-btn"
@@ -427,7 +433,7 @@ function ModelLine({ message, previous }: { message: UIMessage; previous?: UIMes
 /** Obraz z narzędzia generujObraz, z przyciskiem „Pobierz” i modelem z API. */
 function GeneratedImage({ output }: { output: ImageToolOutput }) {
   if (!output.ok) {
-    return <div className="error">Błąd: {output.message}</div>;
+    return <div className="error">{friendlyError(output.message)}</div>;
   }
   if (!output.url) {
     // Obraz z wcześniejszej części rozmowy, którego dane nie są już przechowywane.

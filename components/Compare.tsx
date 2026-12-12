@@ -3,6 +3,7 @@
 import { useState } from "react";
 import AppHeader from "./AppHeader";
 import { TASKS, VARIANTS, type VariantId } from "@/lib/compare";
+import { friendlyError } from "./errorText";
 
 type Answer =
   | { text: string; result: number | null; correct: boolean }
@@ -31,7 +32,7 @@ export default function Compare() {
       const data = await res.json();
       setAnswers((a) => ({ ...a, [taskId]: data }));
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Błąd połączenia.");
+      setError(friendlyError(e));
     } finally {
       setBusy("");
     }
@@ -46,8 +47,8 @@ export default function Compare() {
         podana informacyjnie i nie wpływa na ocenę.
       </p>
       {error && (
-        <div role="alert" style={{ color: "var(--danger)" }}>
-          Błąd: {error}
+        <div role="alert" className="error">
+          {error}
         </div>
       )}
 

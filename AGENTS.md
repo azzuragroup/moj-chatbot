@@ -14,7 +14,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 - Rozmowy, wiadomości, profile i notatki czyta i zapisuje wyłącznie klient zalogowanej osoby (`getUserDb()`, klucz publishable + sesja), więc pilnuje ich RLS. Nigdy nie czytamy ich kluczem secret.
 - Dane osoby (np. notatki agenta) trzymamy tylko w bazie, w tabeli z RLS. Nie trzymamy ich w pamięci serwera (zmienne na poziomie modułu są wspólne dla wszystkich kont). Narzędzia z dostępem do takich danych tworzymy na jedno zapytanie z klientem tej osoby (np. `createNotesTool(db)` w `lib/notes.ts`). O tym, czyje to dane, decyduje sesja sprawdzona na serwerze, a nie model: `user_id` wpisuje baza (`auth.uid()`), model go nie podaje.
 - Plik pośredniczący (`proxy.ts`) nie przenosi adresów `/api/` na stronę logowania – każdy endpoint sam zwraca 401.
-- Bez logowania widać tylko: dokładnie `/` (strona powitalna) i `/rolka` (rolka 15 s, bez danych i bez modelu) oraz `/login` i `/auth/*`. Lista w jednym miejscu: `isPublicPath()` w `lib/authRedirect.ts`. Każda inna strona przenosi na logowanie.
+- Bez logowania widać tylko: dokładnie `/` (strona powitalna) i `/rolka` (rolka 15 s, bez danych i bez modelu) oraz `/login` i `/auth/*`. Do tego dokładnie trzy pliki opisu strony bez danych osoby: `/manifest.webmanifest`, `/apple-icon` i `/opengraph-image` (ikona `/icon.svg` omija `proxy.ts` sama). Lista w jednym miejscu: `isPublicPath()` w `lib/authRedirect.ts`. Każda inna strona przenosi na logowanie.
 - Sekrety są tylko w `.env.local` / zmiennych serwera. Nie wpisujemy ich w kod, logi ani adresy URL.
 
 Świadome wyjątki:

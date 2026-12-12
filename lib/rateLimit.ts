@@ -37,7 +37,8 @@ export type RateLimitResult =
   | { ok: true; usage: UsageRecorder }
   | { ok: false; status: 403 | 429 | 503; message: string };
 
-export const ACCOUNT_BANNED = "To konto zostało zablokowane przez administratora.";
+export const ACCOUNT_BANNED =
+  "To konto jest zablokowane, więc asystent teraz nie odpowie. Jeśli to pomyłka, napisz do administratora aplikacji.";
 
 /**
  * Blokada konta z panelu (/admin/users) działa od razu dla wszystkiego, co płaci za model:

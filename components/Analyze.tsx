@@ -14,12 +14,12 @@ const CATEGORY_LABELS: Record<Analysis["category"], string> = {
 };
 
 const FAILURE_LABELS: Record<FailureKind, string> = {
-  validation: "Niepoprawny wynik",
-  refusal: "Odmowa modelu",
-  interrupted: "Przerwana odpowiedź",
-  provider: "Błąd dostawcy",
-  config: "Problem z konfiguracją",
-  blocked: "Filtr bezpieczeństwa",
+  validation: "Wynik ma złą formę",
+  refusal: "Asystent nie odpowiedział",
+  interrupted: "Odpowiedź się urwała",
+  provider: "Asystent chwilowo niedostępny",
+  config: "Brak ustawień aplikacji",
+  blocked: "Odpowiedź zatrzymana",
   limit: "Limit zapytań",
   input: "Popraw wiadomość",
 };
@@ -83,7 +83,7 @@ export default function Analyze() {
 
       {failure && (
         <div role="alert" className="error" style={{ marginTop: 16 }}>
-          <strong>{FAILURE_LABELS[failure.kind] ?? "Błąd"}:</strong> {failure.message}
+          <strong>{FAILURE_LABELS[failure.kind] ?? "Coś poszło nie tak"}.</strong> {failure.message}
           {failure.issues.length > 0 && (
             <ul>
               {failure.issues.map((i) => (

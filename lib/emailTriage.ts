@@ -144,9 +144,9 @@ async function attemptOne(
       const described = classifyProviderError(error.statusCode, error.responseBody);
       // Zły klucz, brak środków, zły model albo brak obsługi ustalonych pól – druga próba nic nie da.
       const fatal = described.ok === false && (described.kind === "config" || [401, 402, 404].includes(error.statusCode ?? 0));
-      return { ok: false, retry: !fatal, issues: [], message: described.ok ? "Błąd dostawcy modelu." : described.message };
+      return { ok: false, retry: !fatal, issues: [], message: described.ok ? "Asystent jest teraz niedostępny. Spróbuj ponownie za chwilę." : described.message };
     }
-    return { ok: false, retry: true, issues: [], message: "Błąd dostawcy modelu. Spróbuj ponownie za chwilę." };
+    return { ok: false, retry: true, issues: [], message: "Asystent jest teraz niedostępny. Spróbuj ponownie za chwilę." };
   }
 }
 

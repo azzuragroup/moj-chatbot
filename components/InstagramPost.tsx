@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { friendlyError } from "./errorText";
 
 type Grafika =
   | { ok: true; url: string; mediaType: string; modelId: string | null; provider?: string | null; brand: string }
@@ -47,7 +48,7 @@ export default function InstagramPost({ output }: { output: InstagramPostOutput 
   const [info, setInfo] = useState("");
 
   if (!output.ok) {
-    return <div style={{ color: "var(--danger)", whiteSpace: "normal" }}>Błąd: {output.message}</div>;
+    return <div className="error">{friendlyError(output.message)}</div>;
   }
   const { grafika } = output;
 

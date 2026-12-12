@@ -18,10 +18,11 @@ test("pusty profil: brak wiersza, brak imienia i preferencji", () => {
   assert.equal(isProfileEmpty({ name: null, preferences: { kanały: "LinkedIn" } }), false);
 });
 
-test("powitanie: imię, jedno zdanie o pomocy z markami i dwa pytania", () => {
+test("powitanie: imię, jedno zdanie o trzech rzeczach z PRODUKT.md i dwa pytania", () => {
   const t = welcomeText("ania");
   assert.match(t, /^Cześć, ania 🔵/);
-  for (const marka of ["BoardeX", "Azzura ThermoFloor", "Dragonwood", "ADO"]) assert.ok(t.includes(marka), marka);
+  for (const rzecz of ["katalogu Azzura Group", "linkiem do strony produktu", "pilność zapytań ofertowych", "briefing", "Rzeszowie", "EUR i USD", "branży budowlanej"]) assert.ok(t.includes(rzecz), rzecz);
+  assert.ok(!t.includes("posty") && !t.includes("!"), "bez starych funkcji i bez wykrzykników");
   assert.ok(t.includes(`1. ${WELCOME_QUESTIONS[0]}`));
   assert.ok(t.includes(`2. ${WELCOME_QUESTIONS[1]}`));
   assert.match(welcomeText(null), /^Cześć 🔵/);

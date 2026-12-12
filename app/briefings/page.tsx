@@ -86,7 +86,12 @@ export default async function BriefingsPage() {
           Nie udało się wczytać raportów z bazy. Odśwież stronę za chwilę.
         </p>
       )}
-      {briefings && briefings.length === 0 && <p className="note">Nie ma jeszcze żadnych raportów.</p>}
+      {briefings && briefings.length === 0 && (
+        <div className="empty-state">
+          <strong>Nie ma jeszcze żadnego briefingu</strong>
+          <p>Briefing powstaje sam codziennie rano: pogoda w Rzeszowie, kursy EUR i USD oraz wiadomości z branży. Pierwszy pojawi się tu po najbliższym porannym uruchomieniu.</p>
+        </div>
+      )}
       {briefings && briefings.length > 0 && (
         <ol className="briefing-list">
           {briefings.map((b) => (

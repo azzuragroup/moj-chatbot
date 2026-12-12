@@ -49,11 +49,15 @@ test("opis obrazu: pusty, za długi i dodatkowe pola", () => {
 });
 
 test("niedostępny model daje zrozumiały komunikat po polsku", () => {
-  assert.match(describeModelError(404, "No endpoints found", "image"), /Model obrazów jest teraz niedostępny/);
-  assert.match(describeModelError(503, "upstream error", "image"), /niedostępny/);
-  assert.match(describeModelError(404, "No endpoints found that support image input", "chat"), /nie obsługuje zdjęć/);
-  assert.match(describeModelError(402, "", "image"), /Brak środków/);
-  assert.match(describeModelError(undefined, undefined, "chat"), /Model jest teraz niedostępny/);
+  assert.match(describeModelError(404, "No endpoints found", "image"), /Tworzenie obrazów jest teraz niedostępne/);
+  assert.match(describeModelError(503, "upstream error", "image"), /niedostępne/);
+  assert.match(describeModelError(404, "No endpoints found that support image input", "chat"), /nie potrafi teraz odczytać zdjęć/);
+  assert.match(describeModelError(402, "", "image"), /Daj znać administratorowi/);
+  // Bez nazw usług, kluczy i zmiennych w komunikacie dla osoby.
+  for (const code of [400, 401, 402, 403, 404, 429, 500]) {
+    for (const kind of ["chat", "image"]) assert.doesNotMatch(describeModelError(code, "", kind), /OPENROUTER|OpenRouter|API|klucz|[Dd]ostawc/);
+  }
+  assert.match(describeModelError(undefined, undefined, "chat"), /Asystent jest teraz niedostępny/);
 });
 
 test("model odczytywany z odpowiedzi API, bez zgadywania", () => {
@@ -96,6 +100,6 @@ test("identyfikator wywołania z nagłówka albo z treści i model ze statystyk"
 });
 
 test("błąd 400 nie udaje niedostępnego modelu", () => {
-  assert.match(describeModelError(400, "Bad request", "image"), /odrzucił to zlecenie obrazu/);
-  assert.match(describeModelError(400, "Bad request", "chat"), /odrzucił to zapytanie/);
+  assert.match(describeModelError(400, "Bad request", "image"), /Nie udało się przygotować obrazu/);
+  assert.match(describeModelError(400, "Bad request", "chat"), /Nie udało się odpowiedzieć na tę wiadomość/);
 });

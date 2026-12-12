@@ -149,15 +149,15 @@ export const WELCOME_QUESTIONS = [
 export const WELCOME_ROLE_QUESTION = "Jaką pełnisz rolę w firmie?";
 
 /**
- * Powitanie nowej osoby: kim jest agent (jedno zdanie) i dwa pytania do profilu.
+ * Powitanie nowej osoby: co agent robi (trzy rzeczy z PRODUKT.md, jedno zdanie) i dwa pytania do profilu.
  * knowsName: imię jest już w profilu – witamy po imieniu i pytamy tylko o rolę.
  */
 export function welcomeText(name: string | null | undefined, knowsName = false) {
   const hello = name?.trim() ? `Cześć, ${name.trim()} 🔵` : "Cześć 🔵";
   const first = knowsName ? WELCOME_ROLE_QUESTION : WELCOME_QUESTIONS[0];
-  return `${hello} Pomagam pisać posty, opisy produktów, maile i odpowiedzi na zapytania ofertowe dotyczące produktów Azzura Group – płyty BoardeX, Azzura ThermoFloor, deski Dragonwood i panele ADO.
+  return `${hello} Odpowiadam na pytania o produkty z katalogu Azzura Group z linkiem do strony produktu, oceniam pilność zapytań ofertowych i podpowiadam kolejne kroki, a co rano przygotowuję briefing: pogoda w Rzeszowie, kursy EUR i USD oraz wiadomości z branży budowlanej.
 
-Żeby lepiej dopasować teksty do Ciebie, odpowiedz na dwa pytania:
+Żeby lepiej dopasować odpowiedzi do Ciebie, odpowiedz na dwa pytania:
 1. ${first}
 2. ${WELCOME_QUESTIONS[1]}`;
 }

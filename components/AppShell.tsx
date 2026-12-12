@@ -7,7 +7,7 @@ import { useCurrentUser } from "./CurrentUser";
 import { isAuthPath, isNavActive, isStandalonePath, NAV_GROUPS, navItemFor } from "./nav";
 import { CloseIcon, LogoutIcon, MenuIcon, NavIconSvg } from "./NavIcons";
 import { AUTH_CHANNEL } from "./SessionGuard";
-import ThemeSelect from "./ThemeSelect";
+import ThemeToggle from "./ThemeToggle";
 
 /** Czy bieżąca strona ma panel z menu (zalogowana osoba, poza logowaniem i rolką /rolka). */
 export function useHasShell() {
@@ -164,7 +164,7 @@ function Sidebar({ pathname }: { pathname: string | null }) {
           )}
           {/* Motyw i „Wyloguj” w jednym rzędzie – niższa stopka, więcej miejsca na pozycje menu. */}
           <div className="sidebar-actions">
-            <ThemeSelect />
+            <ThemeToggle />
             <button type="button" className="sidebar-logout" onClick={logout} disabled={leaving}>
               <LogoutIcon />
               {leaving ? "Wylogowuję…" : "Wyloguj"}

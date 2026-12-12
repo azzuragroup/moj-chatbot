@@ -155,7 +155,7 @@ export async function runMission(
       }
       if (APICallError.isInstance(error)) {
         const described = classifyProviderError(error.statusCode, error.responseBody);
-        return fail(described.ok === false && described.kind === "config" ? 503 : 502, described.ok ? "Błąd dostawcy modelu." : described.message);
+        return fail(described.ok === false && described.kind === "config" ? 503 : 502, described.ok ? "Asystent jest teraz niedostępny. Spróbuj ponownie za chwilę." : described.message);
       }
       return fail(502, "Nie udało się wykonać misji. Spróbuj ponownie za chwilę.");
     }
@@ -180,7 +180,7 @@ function errorOutcome(error: unknown, signal: AbortSignal): Outcome | null {
   if (NoObjectGeneratedError.isInstance(error) || NoOutputGeneratedError.isInstance(error)) return null;
   if (APICallError.isInstance(error)) {
     const described = classifyProviderError(error.statusCode, error.responseBody);
-    return fail(described.ok === false && described.kind === "config" ? 503 : 502, described.ok ? "Błąd dostawcy modelu." : described.message);
+    return fail(described.ok === false && described.kind === "config" ? 503 : 502, described.ok ? "Asystent jest teraz niedostępny. Spróbuj ponownie za chwilę." : described.message);
   }
   return fail(502, "Nie udało się wykonać misji. Spróbuj ponownie za chwilę.");
 }
