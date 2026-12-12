@@ -5643,3 +5643,22 @@ body.nav-open {
     font-size: var(--text-sm);
   }
 }
+
+/* Strona powitalna na telefonie: nazwa w nagłówku nigdy nie nachodzi na przyciski.
+   Przyciski mają stałą szerokość, nazwa zajmuje resztę i w razie potrzeby kończy się „…”. */
+.lp-nav-actions {
+  flex: none;
+}
+
+.lp-brand > span[aria-hidden="true"] {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 480px) {
+  .lp-brand-long {
+    display: none;
+  }
+}
