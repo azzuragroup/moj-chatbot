@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { test } from "node:test";
+import { isSharedTitle } from "../lib/chunkingCore.ts";
 
 const root = new URL("../", import.meta.url);
 const sql = readFileSync(new URL("baza.sql", root), "utf8");
@@ -28,4 +29,19 @@ test("każda funkcja bazy z kodu jest w baza.sql, a niezalogowani nie mogą jej 
     assert.ok(sql.includes(`create or replace function public.${f}(`), `brak funkcji ${f}`);
     assert.match(sql, new RegExp(`revoke all on function public\\.${f}\\([^)]*\\) from public, anon`));
   }
+});
+
+test("wspólny dokument: odczyt dla zalogowanych, a znacznika nie da się ustawić z przeglądarki", () => {
+  assert.match(sql, /for select to authenticated\s+using \(wspolny\)/);
+  assert.match(sql, /with check \(\(select auth\.uid\(\)\) = user_id and wspolny = false\)/);
+  // Znacznik ustawia jedno miejsce w kodzie, a endpoint wcześniej sprawdza administratora.
+  assert.equal([...code.matchAll(/wspolny: true/g)].length, 1);
+  const upload = readFileSync(new URL("app/api/upload/route.ts", root), "utf8");
+  assert.ok(upload.indexOf("isAdminEmail(user.email)") < upload.indexOf("await shareDocument("));
+});
+
+test("wspólne są tylko karty techniczne", () => {
+  assert.equal(isSharedTitle("Karta techniczna: BoardeX"), true);
+  assert.equal(isSharedTitle(" karta techniczna: HPL"), true);
+  for (const t of ["Cennik 2026", "Karta techniczna:", "Moja karta techniczna: X"]) assert.equal(isSharedTitle(t), false, t);
 });

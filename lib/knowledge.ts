@@ -2,6 +2,7 @@ import "server-only";
 import { embed, embedMany, tool } from "ai";
 import { z } from "zod";
 import type { UserDb } from "./supabase/server";
+import { getSupabase } from "./supabase";
 import type { UsageRecorder } from "./rateLimitCore";
 
 /** Nazwa modelu embeddingów do rejestru użycia (sama nazwa, nie klucz). */
@@ -20,9 +21,9 @@ import {
 
 /**
  * Baza wiedzy: dokumenty (tabela documents) i ich fragmenty z embeddingami (tabela chunks).
- * Prywatna dla każdej osoby: wszystko idzie klientem zalogowanej osoby (getUserDb –
- * klucz publishable + jej sesja), więc RLS pokazuje i zmienia tylko jej własne dokumenty,
- * a match_chunks przeszukuje tylko jej fragmenty. user_id wypełnia baza (auth.uid()).
+ * Wszystko idzie klientem zalogowanej osoby (getUserDb – klucz publishable + jej sesja). RLS pozwala
+ * zmieniać tylko własne dokumenty, a czytać własne i wspólne (karty techniczne, kolumna wspolny).
+ * Znacznik wspolny ustawia wyłącznie shareDocument() po sprawdzeniu administratora. user_id wypełnia baza (auth.uid()).
  *
  * Etapy importu (każdy zgłaszany przez onStage, żeby formularz pokazał postęp):
  * 1. split – dzielimy tekst na fragmenty,
@@ -50,12 +51,13 @@ export type ImportSuccess = {
   warning?: string;
 };
 
-/** Lista dokumentów: tytuł (źródło), data dodania (wersja), liczba fragmentów. */
-export async function listDocuments(db: UserDb | null): Promise<KnowledgeDocument[] | null> {
+/** Lista własnych dokumentów: tytuł (źródło), data dodania (wersja), liczba fragmentów. */
+export async function listDocuments(db: UserDb | null, userId: string): Promise<KnowledgeDocument[] | null> {
   if (!db) return null;
   const { data, error } = await db
     .from("documents")
     .select("id, title, created_at, chunks(count)")
+    .eq("user_id", userId)
     .order("created_at", { ascending: false })
     .limit(200);
   if (error) {
@@ -84,6 +86,22 @@ export async function deleteDocument(db: UserDb | null, id: number): Promise<{ o
   return { ok: true, deleted: count ?? 0 };
 }
 
+/**
+ * Udostępnia kartę techniczną wszystkim zalogowanym. RLS nie pozwala na to osobie z przeglądarki, więc
+ * znacznik ustawia serwer kluczem secret – wyłącznie po isAdminEmail() i tylko na dokumencie tej osoby.
+ */
+export async function shareDocument(id: number, userId: string): Promise<boolean> {
+  const admin = getSupabase();
+  if (!admin) return false;
+  const { error, count } = await admin
+    .from("documents")
+    .update({ wspolny: true }, { count: "exact" })
+    .eq("id", id)
+    .eq("user_id", userId);
+  if (error) console.error("[baza wiedzy] nie udało się udostępnić dokumentu", id, error.code);
+  return !error && count === 1;
+}
+
 const fail = (stage: ImportStage, message: string, hint: string, extra: Partial<ImportFailure> = {}): ImportFailure => ({
   ok: false,
   stage,
@@ -96,7 +114,7 @@ const SAVE_HINT = "Spróbuj ponownie za chwilę. Jeśli błąd się powtarza, sp
 
 export async function importDocument(
   db: UserDb | null,
-  input: { title: string; content: string; replace: boolean; mode?: SplitMode },
+  input: { userId: string; title: string; content: string; replace: boolean; mode?: SplitMode },
   onStage: (stage: ImportStage) => void = () => {},
   usage?: UsageRecorder,
 ): Promise<ImportFailure | ImportSuccess> {
@@ -119,7 +137,7 @@ export async function importDocument(
 
   // Poprzednie wersje o tym samym tytule (bez rozróżniania wielkości liter i odstępów) –
   // tylko własne dokumenty (RLS), więc cudzy dokument o tym samym tytule nigdy nie zostanie zastąpiony.
-  const { data: all, error: listError } = await db.from("documents").select("id, title");
+  const { data: all, error: listError } = await db.from("documents").select("id, title").eq("user_id", input.userId);
   if (listError) {
     console.error("[baza wiedzy] nie udało się sprawdzić tytułów", listError.code, listError.message);
     return fail("split", "Nie udało się sprawdzić, czy dokument o tym tytule już istnieje.", SAVE_HINT);
@@ -134,6 +152,7 @@ export async function importDocument(
   const { data: missing, error: missingError } = await db
     .from("chunks")
     .select("id, document_id, content")
+    .eq("user_id", input.userId)
     .is("embedding", null)
     .order("id", { ascending: true })
     .limit(BACKFILL_LIMIT);
@@ -265,7 +284,7 @@ export type KnowledgeSearch =
 /**
  * Wyszukiwanie w bazie wiedzy zalogowanej osoby – jedno miejsce dla narzędzia searchKnowledge
  * (czat) i dla sortowania maili. Pytanie → embedding (ten sam model co przy imporcie) → funkcja
- * match_chunks w Supabase (sesją tej osoby, więc tylko jej fragmenty) → do 3 fragmentów
+ * match_chunks w Supabase (sesją tej osoby, więc jej fragmenty i wspólne karty) → do 3 fragmentów
  * powyżej progu podobieństwa.
  */
 export async function searchKnowledgeBase(
@@ -310,7 +329,7 @@ export async function searchKnowledgeBase(
  */
 export const createSearchKnowledgeTool = (db: UserDb | null, usage?: UsageRecorder) => tool({
   description:
-    "Wyszukuje w bazie wiedzy użytkownika (dokumenty, które sam dodał: oferta, cennik, " +
+    "Wyszukuje w bazie wiedzy (karty techniczne produktów Azzura Group i dokumenty dodane przez użytkownika: oferta, " +
     "zasady, regulamin, informacje o firmie). Używaj przy KAŻDYM pytaniu o firmę, ofertę, ceny, " +
     "zasady i regulamin – zanim odpowiesz. Zwraca do 3 najlepiej pasujących fragmentów (tylko powyżej " +
     "progu podobieństwa): tytuł dokumentu, treść fragmentu i podobieństwo (0–1). Pusta lista = brak " +

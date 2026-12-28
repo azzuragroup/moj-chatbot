@@ -12,7 +12,7 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
  *   RLS jest włączony bez polityk, więc tę tabelę zapisuje i czyta tylko serwer;
  * - tabela api_usage (licznik limitu wywołań, lib/rateLimit.ts) – też RLS bez polityk,
  *   zawsze po sprawdzeniu zalogowanej osoby (wyjątek opisany w AGENTS.md);
- * - wspólna baza wiedzy (documents, chunks, match_chunks), jeśli kiedyś będzie tego potrzebować.
+ * - znacznik wspolny na karcie technicznej (documents), tylko po sprawdzeniu administratora (lib/knowledge.ts).
  *
  * Rozmowy, wiadomości i profil NIE idą tędy: czyta je i zapisuje klient zalogowanej
  * osoby (getUserDb w lib/supabase/server.ts – klucz publishable + jej sesja), więc pilnuje ich RLS.

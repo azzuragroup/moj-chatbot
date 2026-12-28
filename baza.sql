@@ -39,6 +39,8 @@ create table if not exists public.documents (
   user_id uuid default auth.uid() references auth.users (id) on delete cascade
 );
 create index if not exists documents_user_id_idx on public.documents (user_id);
+-- Wspólny dokument (karta techniczna) czyta każda zalogowana osoba. Znacznik ustawia tylko serwer po sprawdzeniu administratora.
+alter table public.documents add column if not exists wspolny boolean not null default false;
 
 create table if not exists public.chunks (
   id bigint generated always as identity primary key,
@@ -97,7 +99,12 @@ drop policy if exists "tylko wlasne dokumenty" on public.documents;
 create policy "tylko wlasne dokumenty" on public.documents
   for all to authenticated
   using ((select auth.uid()) = user_id)
-  with check ((select auth.uid()) = user_id);
+  with check ((select auth.uid()) = user_id and wspolny = false);
+
+drop policy if exists "wspolne dokumenty do odczytu" on public.documents;
+create policy "wspolne dokumenty do odczytu" on public.documents
+  for select to authenticated
+  using (wspolny);
 
 drop policy if exists "tylko wlasne fragmenty" on public.chunks;
 create policy "tylko wlasne fragmenty" on public.chunks
@@ -108,6 +115,16 @@ create policy "tylko wlasne fragmenty" on public.chunks
     and exists (
       select 1 from public.documents d
       where d.id = chunks.document_id and d.user_id = (select auth.uid())
+    )
+  );
+
+drop policy if exists "wspolne fragmenty do odczytu" on public.chunks;
+create policy "wspolne fragmenty do odczytu" on public.chunks
+  for select to authenticated
+  using (
+    exists (
+      select 1 from public.documents d
+      where d.id = chunks.document_id and d.wspolny
     )
   );
 
@@ -135,8 +152,8 @@ as $function$
          1 - (c.embedding <=> query_embedding) as similarity
   from chunks c
   join documents d on d.id = c.document_id
-  where c.user_id = (select auth.uid())
-    and d.user_id = (select auth.uid())
+  where d.wspolny
+    or (c.user_id = (select auth.uid()) and d.user_id = (select auth.uid()))
   order by c.embedding <=> query_embedding
   limit match_count;
 $function$;

@@ -4,17 +4,13 @@ import { deleteDocument, listDocuments } from "@/lib/knowledge";
 import { isAdminEmail, NO_ACCESS } from "@/lib/admin";
 import { logSecurityEvent } from "@/lib/securityEvents";
 
-/** Zweryfikowana sesja Supabase (getClaims), nie samo odczytanie ciasteczka. */
-async function signedIn() {
-  return (await getCurrentUser()) !== null;
-}
-
 /** Lista dokumentów bazy wiedzy (tytuł, data dodania, liczba fragmentów). */
 export async function GET() {
   // Najpierw sesja: bez logowania nie czytamy bazy.
-  if (!(await signedIn())) return new Response("Brak dostępu. Zaloguj się.", { status: 401 });
+  const user = await getCurrentUser();
+  if (!user) return new Response("Brak dostępu. Zaloguj się.", { status: 401 });
   // Tylko własne dokumenty zalogowanej osoby (RLS).
-  const documents = await listDocuments(await getUserDb());
+  const documents = await listDocuments(await getUserDb(), user.id);
   if (!documents) return Response.json({ ok: false, message: "Nie udało się wczytać listy dokumentów." }, { status: 500 });
   return Response.json({ ok: true, documents });
 }

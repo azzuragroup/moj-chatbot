@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { getCurrentUser, getUserDb } from "@/lib/supabase/server";
-import { MAX_CONTENT, MAX_TITLE, SPLIT_MODES } from "@/lib/chunkingCore";
-import { importDocument } from "@/lib/knowledge";
+import { MAX_CONTENT, MAX_TITLE, SPLIT_MODES, isSharedTitle } from "@/lib/chunkingCore";
+import { importDocument, shareDocument } from "@/lib/knowledge";
 import { isAdminEmail, NO_ACCESS } from "@/lib/admin";
 import { DOCUMENT_BLOCKED_HINT, documentBlocked, findBlockedPhrase, findDocumentProblem } from "@/lib/blockedPhrases";
 import { checkRateLimit, limitJsonResponse } from "@/lib/rateLimit";
@@ -72,7 +72,13 @@ export async function POST(req: Request) {
     async start(controller) {
       const send = (obj: unknown) => controller.enqueue(encoder.encode(JSON.stringify(obj) + "\n"));
       try {
-        const result = await importDocument(db, parsed.data, (stage) => send({ stage }), limit.usage);
+        const result = await importDocument(db, { ...parsed.data, userId: user.id }, (stage) => send({ stage }), limit.usage);
+        // Karta techniczna jest wspólna. Administratora sprawdziliśmy na początku tego endpointu.
+        if (result.ok && isSharedTitle(result.title) && !(await shareDocument(result.id, user.id))) {
+          result.warning = [result.warning, "Dokument jest zapisany, ale na razie widzisz go tylko Ty. Dodaj go ponownie za chwilę."]
+            .filter(Boolean)
+            .join(" ");
+        }
         send(result);
       } catch (err) {
         console.error("[baza wiedzy] nieoczekiwany błąd importu", err instanceof Error ? err.name : "");

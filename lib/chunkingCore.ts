@@ -119,6 +119,11 @@ export function embeddingFailure(status: number | undefined, errorName?: string)
 }
 
 /** Ten sam tytuł = ta sama nazwa źródła (bez różnicy wielkości liter i odstępów). */
+/** Karty techniczne są wspólne: czyta je każda zalogowana osoba. Pozostałe dokumenty widzi tylko ich autor. */
+export function isSharedTitle(title: string): boolean {
+  return /^karta techniczna:\s*\S/i.test(title.trim());
+}
+
 export function sameTitle(a: string, b: string) {
   const norm = (s: string) => s.replace(/\s+/g, " ").trim().toLocaleLowerCase("pl-PL");
   return norm(a) === norm(b);

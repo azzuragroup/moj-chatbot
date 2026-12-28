@@ -31,7 +31,7 @@ export default async function UploadPage() {
   // Tylko własne dokumenty zalogowanej osoby (RLS).
   const db = await getUserDb();
   const configured = db !== null;
-  const docs = configured ? await listDocuments(db) : null;
+  const docs = configured ? await listDocuments(db, user.id) : null;
   const items: DocumentItem[] = (docs ?? []).map((d) => ({
     id: d.id,
     title: d.title,
@@ -44,7 +44,8 @@ export default async function UploadPage() {
       <AppHeader />
       <p className="note" style={{ marginTop: 0 }}>
         Wklej dokument, np. cennik albo opis produktu. Każdy akapit zostanie zapisany jako osobny fragment.
-        Dokument o tym samym tytule zastępuje poprzednią wersję.
+        Dokument o tym samym tytule zastępuje poprzednią wersję. Dokumenty z tytułem „Karta techniczna: …” czyta asystent
+        każdej zalogowanej osoby. Pozostałe widzisz tylko Ty.
       </p>
       {configured ? (
         <>
