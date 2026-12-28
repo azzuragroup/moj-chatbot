@@ -2,13 +2,15 @@
 
 import { useState } from "react";
 import AppHeader from "./AppHeader";
+import ContentPlan from "./ContentPlan";
 import type { PlannerPlan, ProductCard } from "@/lib/planner";
 import type { PlannedPost, PlannedWeek } from "@/lib/plannerCore";
 
-type Draft = { data: string; linkedin: string; instagram: string; uwagi: string[]; przygotowano: string; zrodla: string[] };
+type Draft = { data: string; linkedin: string; instagram: string; tiktok: string; uwagi: string[]; przygotowano: string; zrodla: string[] };
 type Status = "ok" | "loading" | "missing";
 
 const STATUS_LABEL: Record<Status, string> = { ok: "OK", loading: "Ładuję…", missing: "Brak danych" };
+const DRAFT_LABEL = { linkedin: "Szkic LinkedIn", instagram: "Szkic Instagram", tiktok: "Scenariusz TikTok" } as const;
 const DAY_HEADERS = ["Pn", "Wt", "Śr", "Cz", "Pt", "So", "Nd"];
 
 const clock = (iso: string) =>
@@ -165,6 +167,8 @@ export default function SocialPlanner() {
   return (
     <main className="page page-wide">
       <AppHeader />
+      <ContentPlan />
+      <h2>Nowe szkice z katalogu</h2>
       <p style={{ color: "var(--muted)", marginTop: 0 }}>
         3 posty w tygodniu (pon., śr., pt.) z produktem dnia z katalogu Azzura Group. Najpierw plan, potem szkice –
         tydzień po tygodniu.
@@ -283,10 +287,10 @@ export default function SocialPlanner() {
 
                       {draft ? (
                         <>
-                          {(["linkedin", "instagram"] as const).map((kind) => (
+                          {(["linkedin", "instagram", "tiktok"] as const).map((kind) => (
                             <div key={kind} className="planner-draft">
                               <div className="planner-draft-head">
-                                <span className="planner-label">{kind === "linkedin" ? "Szkic LinkedIn" : "Szkic Instagram"}</span>
+                                <span className="planner-label">{DRAFT_LABEL[kind]}</span>
                                 <CopyButton text={draft[kind]} />
                               </div>
                               <pre>{draft[kind]}</pre>

@@ -6,6 +6,7 @@ import {
   MAX_TITLE,
   STAGE_LABELS,
   chunksLabel,
+  documentFromFile,
   formatVersion,
   sameTitle,
   FIXED_OVERLAP,
@@ -40,6 +41,8 @@ export default function UploadForm({ initialDocuments }: { initialDocuments: Doc
   const [documents, setDocuments] = useState(initialDocuments);
   const [deleting, setDeleting] = useState<number | null>(null);
   const [listError, setListError] = useState("");
+  const [files, setFiles] = useState<{ title: string; content: string }[]>([]);
+  const [fileProgress, setFileProgress] = useState("");
 
   async function refreshList() {
     try {
@@ -61,11 +64,11 @@ export default function UploadForm({ initialDocuments }: { initialDocuments: Doc
   }
 
   /** Wysyła dokument i czyta postęp (linie JSON) aż do wyniku. */
-  async function sendImport(t: string, c: string, replace: boolean): Promise<Result> {
+  async function sendImport(t: string, c: string, replace: boolean, split: SplitMode = mode): Promise<Result> {
     const res = await fetch("/api/upload", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ title: t, content: c, replace, mode }),
+      body: JSON.stringify({ title: t, content: c, replace, mode: split }),
     });
     if (res.status === 401) return { ok: false, message: "Sesja wygasła.", hint: "Odśwież stronę i zaloguj się ponownie." };
     if (!res.ok || !res.body) {
@@ -161,6 +164,65 @@ export default function UploadForm({ initialDocuments }: { initialDocuments: Doc
     }
   }
 
+  /** Pliki z komputera: jeden trafia do formularza, kilka – na listę do dodania po kolei. */
+  async function pickFiles(list: FileList | null) {
+    if (!list?.length) return;
+    setMessage(null);
+    const read = await Promise.all([...list].map(async (f) => documentFromFile(f.name, await f.text())));
+    const bad = read.filter((d) => !d.title || !d.content || d.content.length > MAX_CONTENT);
+    const good = read.filter((d) => !bad.includes(d));
+    if (bad.length)
+      setMessage({
+        kind: "warning",
+        text: `Pominięte pliki: ${bad.map((d) => d.title || "bez tytułu").join(", ")}.`,
+        hint: `Plik musi mieć treść i najwyżej ${MAX_CONTENT.toLocaleString("pl-PL")} znaków.`,
+      });
+    if (good.length === 1) {
+      setFiles([]);
+      setTitle(good[0].title);
+      setContent(good[0].content);
+    } else setFiles(good.sort((a, b) => a.title.localeCompare(b.title, "pl")));
+  }
+
+  /** Dodaje pliki po kolei. Przy pierwszym błędzie (np. limit) staje, a niedodane zostają na liście. */
+  async function submitFiles() {
+    if (busy || !files.length) return;
+    const existing = files.filter((f) => documents.some((d) => sameTitle(d.title, f.title)));
+    if (
+      existing.length &&
+      !window.confirm(`Te dokumenty już są w bazie i zostaną zastąpione nową wersją:\n\n${existing.map((f) => f.title).join("\n")}`)
+    )
+      return;
+    setBusy(true);
+    setMessage(null);
+    let done = 0;
+    let problem: { text: string; hint?: string } | null = null;
+    try {
+      for (const f of files) {
+        setFileProgress(`Dodaję ${done + 1} z ${files.length}: ${f.title}`);
+        const result = await sendImport(f.title, f.content, existing.includes(f), "akapity");
+        if (!result.ok) {
+          problem = { text: `„${f.title}”: ${result.message}`, hint: result.hint };
+          break;
+        }
+        done++;
+      }
+    } catch {
+      problem = { text: "Brak połączenia z serwerem.", hint: "Sprawdź internet i spróbuj ponownie." };
+    } finally {
+      setFiles(files.slice(done));
+      setFileProgress("");
+      setBusy(false);
+      setStage(null);
+      setMessage(
+        problem
+          ? { kind: "error", text: `Dodano ${done} z ${files.length}. ${problem.text}`, hint: `${problem.hint ?? ""} Niedodane pliki zostały na liście.`.trim() }
+          : { kind: "ok", text: `Dodano wszystkie dokumenty (${done}).` },
+      );
+      void refreshList();
+    }
+  }
+
   function confirmReplace(d: DocumentItem) {
     return window.confirm(
       `Dokument „${d.title}” już jest w bazie (wersja z ${d.version}, ${chunksLabel(d.chunks)}).\n\n` +
@@ -194,6 +256,34 @@ export default function UploadForm({ initialDocuments }: { initialDocuments: Doc
   return (
     <>
       <form className="card profile-card upload-form" onSubmit={submit} noValidate aria-busy={busy}>
+        <label className="upload-label" htmlFor="doc-files">
+          Wczytaj z plików (.txt, .md)
+        </label>
+        <input
+          id="doc-files"
+          type="file"
+          multiple
+          accept=".txt,.md,text/plain,text/markdown"
+          disabled={busy}
+          onChange={(e) => {
+            const input = e.currentTarget;
+            void pickFiles(input.files).finally(() => (input.value = ""));
+          }}
+        />
+        {files.length > 0 && (
+          <div className="upload-files">
+            <p className="note">Do dodania: {files.map((f) => f.title).join(", ")}.</p>
+            <button type="button" onClick={submitFiles} disabled={busy}>
+              Dodaj wszystkie ({files.length})
+            </button>
+          </div>
+        )}
+        {fileProgress && (
+          <p className="note" role="status">
+            {fileProgress}
+          </p>
+        )}
+
         <label className="upload-label" htmlFor="doc-title">
           Tytuł (nazwa źródła)
         </label>
@@ -234,7 +324,7 @@ export default function UploadForm({ initialDocuments }: { initialDocuments: Doc
           {content.length.toLocaleString("pl-PL")} / {MAX_CONTENT.toLocaleString("pl-PL")} znaków
         </p>
 
-        {busy && (
+        {busy && !fileProgress && (
           <ol className="upload-steps" role="status" aria-live="polite">
             {STAGES.map((s, i) => (
               <li key={s} className={i < currentIndex ? "done" : i === currentIndex ? "current" : "pending"}>

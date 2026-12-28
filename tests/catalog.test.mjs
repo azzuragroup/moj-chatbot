@@ -4,10 +4,10 @@ import { test } from "node:test";
 import { PRODUKTY, produktPoSlugu, produktyZPytania, szukajProduktow, wskazaneProdukty } from "../lib/catalogData.ts";
 import { splitLinks } from "../components/links.ts";
 
-test("katalog: 36 produktów z unikalnymi linkami do azzuragroup.com", () => {
-  assert.equal(PRODUKTY.length, 36);
+test("katalog: 38 produktów z unikalnymi linkami do azzuragroup.com", () => {
+  assert.equal(PRODUKTY.length, 38);
   const linki = new Set(PRODUKTY.map((p) => p.link));
-  assert.equal(linki.size, 36);
+  assert.equal(linki.size, 38);
   for (const p of PRODUKTY) assert.match(p.link, /^https:\/\/azzuragroup\.com\/produkty\/[a-z0-9-]+\/$/, p.nazwa);
 });
 
@@ -46,7 +46,8 @@ test("statystyka: liczą się produkty wskazane z nazwy albo marki, nie wyniki o
   assert.deepEqual(w("BoardeXu"), ["plyta-boardex"]);
   assert.deepEqual(w("BoardeX i Fibrex"), ["plyta-boardex", "fibrex"]);
   assert.deepEqual(w("Dragonwood"), ["dragonwood"]);
-  assert.deepEqual(w("płyta HPL"), ["sklejki-laminowane-hpl"]);
+  assert.deepEqual(w("płyta HPL"), ["plyty-hpl"]);
+  assert.deepEqual(w("Muxboard"), ["plyta-muxboard"]);
   // Dokładniejsze dopasowanie wygrywa z samą marką.
   assert.deepEqual(w("Tromer Mood"), ["tromer-mood"]);
   assert.deepEqual(w("Tromer Mood i BoardeX"), ["plyta-boardex", "tromer-mood"]);

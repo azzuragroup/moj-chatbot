@@ -58,7 +58,7 @@ export const NAV_GROUPS: NavGroup[] = [
     label: "Narzędzia",
     items: [
       { href: "/dashboard", label: "Asystent podróży", icon: "travel", title: "Asystent podróży", description: "Pogoda, waluta, święta i czas na miejscu przed wyjazdem służbowym." },
-      { href: "/planer", label: "Planer social media", icon: "planner", title: "Planer social media", description: "Plan i szkice postów LinkedIn i Instagram z produktami Azzura Group." },
+      { href: "/planer", label: "Planer social media", icon: "planner", title: "Planer social media", description: "Plan i szkice na Instagram, LinkedIn i TikTok z produktami Azzura Group." },
     ],
   },
   {

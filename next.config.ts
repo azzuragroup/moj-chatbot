@@ -6,6 +6,8 @@ const nextConfig: NextConfig = {
   devIndicators: {
     position: "bottom-right",
   },
+  // Dodawanie filmów w Planerze działa tylko na komputerze (npm run dev). W internecie zostaje zwykły limit 10 MB.
+  ...(process.env.NODE_ENV === "development" && { experimental: { proxyClientMaxBodySize: "200mb" as const } }),
 };
 
 export default nextConfig;

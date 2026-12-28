@@ -11,6 +11,7 @@ import { friendlyError } from "./errorText";
 import { useCurrentUser } from "./CurrentUser";
 import InstagramPost, { type InstagramPostOutput } from "./InstagramPost";
 import AppHeader from "./AppHeader";
+import { Mascot, MascotAvatar } from "./Mascot";
 import MarkdownText from "./MarkdownText";
 import { MAX_STEPS } from "@/lib/steps";
 import { EXAMPLE_QUESTION } from "@/lib/product";
@@ -198,18 +199,22 @@ export default function Chat({
     <main className="chat-page">
       <AppHeader />
 
-      <section className="chat-messages chat-panel" aria-live="polite" ref={panelRef}>
+      {/* Doradca zagląda zza okna rozmowy: z boku na szerokim ekranie, znad krawędzi na węższym i na telefonie. */}
+      <div className="chat-stage">
+        <Mascot view="bok" />
+        <Mascot view="gora" />
+      <section className={`chat-messages chat-panel${messages.some((m) => m.role === "user") ? "" : " chat-start"}`} aria-live="polite" ref={panelRef}>
         {messages.length === 0 && (
           <div className="chat-empty">
             {notice && <p className="warning" style={{ marginTop: 0 }}>{notice}</p>}
-            {userName ? <>Cześć, {userName} 🔵 </> : <>Cześć. </>}
-            W czym dziś pomogę – post, opis produktu, mail czy odpowiedź na zapytanie ofertowe?
+            <p className="chat-hello">{userName ? <>Cześć, {userName} 🔵</> : <>Cześć.</>}</p>
+            <p>W czym dziś pomogę – post, opis produktu, mail czy odpowiedź na zapytanie ofertowe?</p>
           </div>
         )}
         {messages.map((m, index) => (
           <Fragment key={m.id}>
           <div className={`bubble ${m.role === "user" ? "bubble-user" : "bubble-assistant"}`}>
-            {m.role === "assistant" && <div className="bubble-label">Asystent</div>}
+            {m.role === "assistant" && <div className="bubble-label"><MascotAvatar />Asystent</div>}
             <ToolBadges message={m} />
             <StepLimitNotice message={m} />
             {m.parts.map((p, i) => {
@@ -299,6 +304,7 @@ export default function Chat({
           </div>
         )}
       </section>
+      </div>
 
       <div className="composer">
         {imageError && (

@@ -1,7 +1,8 @@
 // Testy podziału dokumentu na fragmenty bazy wiedzy. Bez sieci.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { MAX_CHUNK, chunksLabel, embeddingFailure, formatVersion, sameTitle, splitIntoChunks, toSearchResults } from "../lib/chunkingCore.ts";
+import { readFileSync, readdirSync } from "node:fs";
+import { MAX_CHUNK, MAX_CONTENT, documentFromFile, chunksLabel, embeddingFailure, formatVersion, sameTitle, splitIntoChunks, toSearchResults } from "../lib/chunkingCore.ts";
 
 test("błąd embeddingów: komunikat po polsku i podpowiedź, co zrobić", () => {
   for (const [status, name, fragment] of [
@@ -99,4 +100,28 @@ test("stałe kawałki: 300 znaków z zakładką 50, nic nie ginie", async () => 
   assert.deepEqual(splitFixed("   "), []);
   assert.deepEqual(splitByMode("A.\n\nB."), ["A.", "B."], "domyślnie akapity");
   assert.equal(splitByMode("x".repeat(600), "stale").length, 3);
+});
+
+test("plik → dokument: tytuł z pierwszej linii „# …”, inaczej z nazwy pliku", () => {
+  assert.deepEqual(documentFromFile("a.md", "\uFEFF# Karta: X\r\n\r\nTreść."), { title: "Karta: X", content: "Treść." });
+  assert.deepEqual(documentFromFile("moj opis.txt", "Sama treść."), { title: "moj opis", content: "Sama treść." });
+  assert.deepEqual(documentFromFile("a.md", "# Tylko tytuł"), { title: "Tylko tytuł", content: "" });
+});
+
+test("folder baza-wiedzy: źródło w każdym pliku, akapit = fragment, bez cen, DoP i zablokowanych zwrotów", async () => {
+  const { findDocumentProblem } = await import("../lib/blockedPhrases.ts");
+  const dir = new URL("../baza-wiedzy/produkty/", import.meta.url);
+  const titles = new Set();
+  for (const name of readdirSync(dir).filter((n) => n.endsWith(".md"))) {
+    const { title, content } = documentFromFile(name, readFileSync(new URL(name, dir), "utf8"));
+    assert.ok(title.startsWith("Karta techniczna: "), name);
+    assert.ok(!titles.has(title), title);
+    titles.add(title);
+    assert.ok(content.length <= MAX_CONTENT, name);
+    assert.match(content, /Źródło: /, name);
+    for (const p of content.split(/\n\s*\n/)) assert.ok(p.length <= MAX_CHUNK, `${name}: ${p.slice(0, 40)}`);
+    assert.doesNotMatch(content, /\bzł\b|\bPLN\b|€|\bEUR\b|\bcen[ay]\b|\bDoP\b|deklaracj\w* właściwości/i, name);
+    assert.equal(findDocumentProblem(`${title}\n${content}`), null, name);
+  }
+  assert.ok(titles.size >= 20);
 });

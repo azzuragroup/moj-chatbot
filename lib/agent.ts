@@ -12,7 +12,7 @@ import {
   type UIMessage,
 } from "ai";
 import { createOpenRouter } from "@openrouter/ai-sdk-provider";
-import { ANALYSIS_INSTRUCTIONS, INSTRUCTIONS, PLANNER_INSTRUCTIONS, TITLE_INSTRUCTIONS, TRAVEL_SUMMARY_INSTRUCTIONS } from "./prompt";
+import { ANALYSIS_INSTRUCTIONS, INSTRUCTIONS, PLANNER_INSTRUCTIONS, REEL_INSTRUCTIONS, TITLE_INSTRUCTIONS, TRAVEL_SUMMARY_INSTRUCTIONS } from "./prompt";
 import { z } from "zod";
 import { getHolidays } from "./holidays";
 import { findProduct, productFacts } from "./planner";
@@ -38,7 +38,8 @@ import { createNotesTool } from "./notes";
 import { sprawdzFirme } from "./company";
 import { createDiagnosticsTool } from "./diagnostics";
 import { createCatalogTool } from "./catalog";
-import { produktyZPytania } from "./catalogData";
+import { produktyZPytania, szukajProduktow } from "./catalogData";
+import { rewriteOutputSchema, type RewriteRequest } from "./contentPlanCore";
 import { createInstagramTool } from "./instagramTool";
 import { MAX_STEPS, hitStepLimit, isLastStep } from "./steps";
 import { webSearchTool } from "./model";
@@ -50,6 +51,7 @@ import { WELCOME_MESSAGE_ID, greetingName, hasWelcome, needsOnboarding, onboardi
 import type { UserDb } from "./supabase/server";
 import { chatHistoryForModel } from "./blockedPhrases";
 import { BLOCKED_ANSWER, collectStrings, leaksInstructions, holdAndCheck } from "./outputGuard";
+import { findOfferPromises } from "./outputGuardCore";
 import { checkRateLimit, type UsageRecorder, type UsageUser } from "./rateLimit";
 import { logSecurityEvent } from "./securityEvents";
 import { conversationExists, createConversation, deleteIfEmpty, saveExchange, updateConversationTitle } from "./chatStore";
@@ -408,13 +410,14 @@ const weekDraftSchema = z.object({
         data: z.string().describe("Data posta RRRR-MM-DD, taka jak w zadaniu."),
         linkedin: z.string().min(80).max(3000).describe("Szkic posta LinkedIn."),
         instagram: z.string().min(80).max(2200).describe("Szkic opisu posta Instagram."),
+        tiktok: z.string().min(80).max(2200).describe("Scenariusz filmu TikTok: początek, ujęcia, opis."),
       }),
     )
     .min(1)
     .max(5),
 });
 
-export type WeekDraft = { data: string; linkedin: string; instagram: string; uwagi: string[] };
+export type WeekDraft = { data: string; linkedin: string; instagram: string; tiktok: string; uwagi: string[] };
 
 /** Dopisuje link do produktu, jeśli model go pominął. */
 function ensureLink(text: string, link: string) {
@@ -436,7 +439,7 @@ async function occasionsFor(dates: string[]) {
   return result;
 }
 
-/** Jedno wywołanie modelu na tydzień: szkice LinkedIn i Instagram dla 1–5 postów. */
+/** Jedno wywołanie modelu na tydzień: szkice LinkedIn, Instagram i TikTok dla 1–5 postów. */
 export async function runWeekDrafts(
   posts: { data: string; slug: string }[],
   { apiKey, modelId }: Config,
@@ -465,7 +468,7 @@ export async function runWeekDrafts(
       prompt,
       output: Output.object({ name: "szkice_tygodnia", schema: weekDraftSchema }),
       // Zapas na rozumowanie modelu, żeby tekst nie był ucinany.
-      maxOutputTokens: 8000,
+      maxOutputTokens: 10000,
       reasoning: "low",
       timeout: { totalMs: 55_000 },
     });
@@ -490,10 +493,11 @@ export async function runWeekDrafts(
       const link = item.produkt.link;
       const linkedin = ensureLink(draft.linkedin, link);
       const instagram = ensureLink(draft.instagram, link);
+      const tiktok = draft.tiktok.trim();
       const uwagi: string[] = [];
-      if (containsPrice(linkedin) || containsPrice(instagram)) uwagi.push("Sprawdź: w szkicu pojawia się cena lub kwota.");
+      if ([linkedin, instagram, tiktok].some(containsPrice)) uwagi.push("Sprawdź: w szkicu pojawia się cena lub kwota.");
       if (!/#\p{L}/u.test(instagram)) uwagi.push("Sprawdź: brak hashtagów w szkicu Instagram.");
-      szkice.push({ data: item.data, linkedin, instagram, uwagi });
+      szkice.push({ data: item.data, linkedin, instagram, tiktok, uwagi });
     }
     if (szkice.length === 0) {
       return Response.json({ ok: false, message: "Model nie zwrócił szkiców. Spróbuj ponownie." }, { status: 502 });
@@ -516,6 +520,61 @@ export async function runWeekDrafts(
       : (error as { name?: string } | null)?.name === "TimeoutError"
         ? "Model nie zdążył w 55 sekund. Spróbuj ponownie."
         : "Nie udało się przygotować szkiców. Spróbuj ponownie.";
+    return Response.json({ ok: false, message }, { status: 502 });
+  }
+}
+
+/** Nowa treść albo zmiana jednego posta w Planerze. Niczego nie zapisuje: zmiany zatwierdza osoba. */
+export async function rewritePost(body: RewriteRequest, { apiKey, modelId }: Config, usage?: UsageRecorder) {
+  const wskazane = new Set(produktyZPytania(`${body.tytul}\n${body.tekst}\n${body.polecenie}`));
+  // Profil Azzura Group na Instagramie jest bez Dragonwood, bo ta marka ma własny.
+  const bezDragonwood = body.kanal === "instagram" && body.konto === "azzuragroup";
+  const pasuje = (p: { marka: string }) => !(bezDragonwood && p.marka === "Dragonwood");
+  const produkty = [...wskazane].flatMap((slug) => findProduct(slug) ?? []).filter(pasuje).slice(0, 3);
+  if (!produkty.length) produkty.push(...szukajProduktow(body.konto === "dragonwood.pl" ? "Dragonwood" : body.tytul).filter(pasuje).slice(0, 1));
+  const post = {
+    kanal: body.kanal,
+    konto: body.konto,
+    format: body.format,
+    tytul: body.tytul,
+    opis: body.tekst,
+    miejsceNapisow: body.napisy,
+    sceny: body.sceny.map((x, i) => ({ nr: i + 1, rodzaj: x.film ? "film" : "zdjęcie", sekundy: x.sekundy, duzy: x.duzy, maly: x.maly, cale: x.cale })),
+  };
+  const model = createOpenRouter({ apiKey }).chat(modelId, { provider: { require_parameters: true } });
+  try {
+    const result = await generateText({
+      model,
+      instructions: REEL_INSTRUCTIONS,
+      prompt:
+        `<post>\n${JSON.stringify(post, null, 1)}\n</post>\n<produkty>\n${JSON.stringify(produkty.map(productFacts), null, 1)}\n</produkty>` +
+        (body.polecenie ? `\n<prosba>\n${body.polecenie}\n</prosba>` : ""),
+      output: Output.object({ name: "post_i_rolka", schema: rewriteOutputSchema }),
+      maxOutputTokens: 6000,
+      reasoning: "low",
+      timeout: { totalMs: 55_000 },
+    });
+    await usage?.add(modelId, result.usage);
+    if (result.finishReason !== "stop") {
+      return Response.json({ ok: false, message: "Model nie dokończył treści. Spróbuj ponownie." }, { status: 502 });
+    }
+    const wynik = result.output;
+    const text = collectStrings(wynik).join("\n");
+    if (leaksInstructions(text)) return Response.json({ ok: false, message: BLOCKED_ANSWER }, { status: 502 });
+    // Ceny i obietnice (rabat, darmowa dostawa) nie wchodzą do posta.
+    if (containsPrice(text) || findOfferPromises(text).length) {
+      return Response.json({ ok: false, message: "W nowej treści pojawiła się cena albo promocja, więc jej nie pokazuję. Spróbuj ponownie." }, { status: 502 });
+    }
+    return Response.json({ ok: true, wynik });
+  } catch (error) {
+    const message =
+      NoObjectGeneratedError.isInstance(error) || NoOutputGeneratedError.isInstance(error)
+        ? "Model zwrócił treść w złym formacie. Spróbuj ponownie."
+        : APICallError.isInstance(error)
+          ? describeModelError(error.statusCode, `${error.message} ${error.responseBody ?? ""}`, "chat")
+          : (error as { name?: string } | null)?.name === "TimeoutError"
+            ? "Model nie zdążył w 55 sekund. Spróbuj ponownie."
+            : "Nie udało się przygotować treści. Spróbuj ponownie.";
     return Response.json({ ok: false, message }, { status: 502 });
   }
 }

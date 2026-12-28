@@ -71,3 +71,20 @@ alter table public.api_usage enable row level security;
 alter table public.security_events enable row level security;
 grant all on table public.api_usage to service_role;
 grant all on table public.security_events to service_role;
+
+-- Planer online: plany miesięcy i prywatny zasobnik na zdjęcia i filmy.
+-- Czyta i zapisuje tylko serwer (klucz secret) po sprawdzeniu ADMIN_EMAILS. RLS bez polityk.
+create table if not exists public.content_plans (
+  miesiac text primary key check (miesiac ~ '^20[0-9]{2}-(0[1-9]|1[0-2])$'),
+  nazwa text not null,
+  plan text not null check (length(plan) <= 500000),
+  wersja integer not null default 1,
+  updated_at timestamptz not null default now()
+);
+alter table public.content_plans enable row level security;
+revoke all on table public.content_plans from anon, authenticated;
+grant all on table public.content_plans to service_role;
+
+insert into storage.buckets (id, name, public, allowed_mime_types)
+values ('planer', 'planer', false, array['image/jpeg', 'image/png', 'image/webp', 'video/mp4', 'video/quicktime', 'video/webm'])
+on conflict (id) do nothing;

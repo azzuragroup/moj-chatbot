@@ -16,7 +16,7 @@ function currentTheme(): Theme {
 /**
  * Przełącznik motywu jasny/ciemny – ten sam na każdej stronie. Wybór zostaje w przeglądarce
  * (localStorage „motyw”), a skrypt w app/layout.tsx ustawia go przed narysowaniem strony,
- * więc nic nie miga. Bez zapisanego wyboru motyw wynika z ustawienia systemu.
+ * więc nic nie miga. Bez zapisanego wyboru ten skrypt włącza motyw ciemny (główny wygląd).
  * compact: sama ikona (pasek strony powitalnej, telefon); podpis zostaje dla czytników ekranu.
  */
 export default function ThemeToggle({ compact = false }: { compact?: boolean }) {

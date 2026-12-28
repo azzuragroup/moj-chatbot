@@ -175,3 +175,14 @@ export function chunksLabel(n: number) {
   if (last >= 2 && last <= 4 && (lastTwo < 12 || lastTwo > 14)) return `${n} fragmenty`;
   return `${n} fragmentów`;
 }
+
+/**
+ * Plik tekstowy → dokument bazy wiedzy. Tytuł bierzemy z pierwszej linii „# …”,
+ * a gdy jej nie ma – z nazwy pliku. Limity długości sprawdza też serwer.
+ */
+export function documentFromFile(fileName: string, text: string): { title: string; content: string } {
+  const clean = text.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n").trim();
+  const heading = /^#[ \t]+([^\n]+)(?:\n|$)/.exec(clean);
+  const title = heading ? heading[1].trim() : fileName.replace(/\.[^.]+$/, "").trim();
+  return { title: title.slice(0, MAX_TITLE), content: (heading ? clean.slice(heading[0].length) : clean).trim() };
+}

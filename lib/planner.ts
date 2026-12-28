@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { rewriteSchema } from "./contentPlanCore";
 import { getHolidays } from "./holidays";
 import { PRODUKTY, type Produkt } from "./catalogData";
 import { nextProduct, planMonth, productRotation, type MonthPlan } from "./plannerCore";
@@ -15,6 +16,7 @@ const slugSchema = z.string().regex(/^[a-z0-9-]{1,80}$/, "Nieznany produkt. Odś
 const dateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 
 export const plannerRequestSchema = z.discriminatedUnion("mode", [
+  rewriteSchema,
   z.strictObject({ mode: z.literal("plan"), miesiac: monthSchema }),
   z.strictObject({
     mode: z.literal("produkt"),

@@ -30,16 +30,13 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#ffffff" },
-    { media: "(prefers-color-scheme: dark)", color: "#0c1117" },
-  ],
+  themeColor: "#041726",
 };
 
 // Ustawia zapamiętany motyw, zanim strona się narysuje (bez mignięcia).
-// Bez zapisanego wyboru motyw wynika z ustawienia systemu (CSS).
+// Bez zapisanego wyboru: ciemny – to główny wygląd aplikacji (jasny włącza przełącznik).
 // Klasa „js”: strona powitalna wie, że animacja rozmowy ruszy (bez JS widać cały tekst).
-const THEME_SCRIPT = `document.documentElement.classList.add("js");try{var t=localStorage.getItem("motyw");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}`;
+const THEME_SCRIPT = `document.documentElement.classList.add("js");document.documentElement.dataset.theme="dark";try{var t=localStorage.getItem("motyw");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}`;
 
 export default async function RootLayout({ children }: { children: ReactNode }) {
   // Kto jest zalogowany – ustala serwer (zweryfikowana sesja). E-mail, imię i avatar trafiają tylko do nagłówka.

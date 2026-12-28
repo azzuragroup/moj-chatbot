@@ -33,13 +33,13 @@ export default function OpengraphImage() {
           </div>
           <div style={{ fontSize: 36, fontWeight: 700 }}>{PRODUCT_NAME}</div>
         </div>
-        <div style={{ display: "flex", flexDirection: "column", fontSize: 80, fontWeight: 700, lineHeight: 1.08, letterSpacing: -1 }}>
+        <div style={{ display: "flex", flexDirection: "column", fontSize: 72, fontWeight: 700, lineHeight: 1.08, letterSpacing: -1 }}>
           <div>{`${first}.`}</div>
           <div style={{ color: BRAND_ACCENT_ON_NAVY }}>{second}</div>
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 20, fontSize: 28, color: "#c9d6e3" }}>
           <div style={{ width: 48, height: 4, borderRadius: 2, background: BRAND_ACCENT_ON_NAVY }} />
-          <div>Dla handlowców i doradców technicznych Azzura Group</div>
+          <div>Dla sprzedaży i marketingu Azzura Group</div>
         </div>
       </div>
     ),

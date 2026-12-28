@@ -1,6 +1,6 @@
 /**
  * Katalog produktów Azzura Group przepisany ze stron azzuragroup.com/produkty/
- * (stan: listopad 2026). Bez cen: firma podaje ceny tylko w indywidualnych ofertach.
+ * (stan: listopad 2026; MUXBOARD i Płyty HPL: grudzień 2026). Bez cen: firma podaje ceny tylko w indywidualnych ofertach.
  * Pola, których nie ma na stronie produktu, mają wartość „brak danych na stronie”.
  */
 
@@ -1300,6 +1300,105 @@ export const PRODUKTY: Produkt[] = [
       "Klasa absorpcji": "αw 0.95 (Klasa A), NRC 0.90",
       "Odbicie światła": "Zmienne (zależne od koloru)",
       "Norma": "EN 13964:2014"
+    }
+  },
+  {
+    "slug": "plyta-muxboard",
+    "nazwa": "Płyta MUXBOARD®",
+    "marka": "MUXBOARD",
+    "link": "https://azzuragroup.com/produkty/plyta-muxboard/",
+    "opis": "Wielofunkcyjna płyta na ściany, sufity, podłogi i elewacje, alternatywa dla płyt gipsowo-kartonowych, silikatowo-wapniowych, włókno-cementowych i MgO. Rdzeń z granulatu spienionego w matrycy mineralnej, obustronnie zbrojony siatką z włókna szklanego.",
+    "formaty": [
+      "1200×2600 mm",
+      "1200×3000 mm",
+      "1220×2440 mm",
+      "Inne formaty na zamówienie"
+    ],
+    "grubosci": [
+      "6 mm",
+      "8 mm",
+      "10 mm",
+      "12 mm",
+      "16 mm",
+      "18 mm",
+      "20 mm"
+    ],
+    "zastosowania": [
+      "Elewacje wentylowane",
+      "Ocieplenia elewacji",
+      "Ściany i zabudowy",
+      "Ścianki działowe",
+      "Sufity",
+      "Podłogi",
+      "Magazyny i hale",
+      "Budownictwo modułowe i prefabrykowane"
+    ],
+    "cechy": [
+      "Klasa A1 — niepalna (EN 13501-1)",
+      "Odporność ogniowa systemów: EI 120 ścianka działowa, EI 180 okładzina ściany murowanej",
+      "Odporna na wodę i mróz",
+      "Bez formaldehydu i azbestu",
+      "Oznakowanie CE, ETA 22/0456"
+    ],
+    "parametry": {
+      "Reakcja na ogień": "A1 — niepalna (EN 13501-1)",
+      "Odporność ogniowa (systemy)": "EI 120 — ścianka działowa; EI 180 — okładzina ściany murowanej (EN 13501-2, badania wg EN 1364-1)",
+      "Oznakowanie CE": "ETA 22/0456, jednostka notyfikowana NB 1220",
+      "Skład": "Magnez, naturalne włókno roślinne, siatka z włókna szklanego, granulat spieniony",
+      "Kolor": "Szary",
+      "Gęstość": "≤ 0,95 g/cm³",
+      "Wytrzymałość na zginanie": "≥ 6,5 MPa",
+      "Wytrzymałość na wyrywanie gwoździa": "700 N",
+      "Udarność": "≥ 1,5 kJ/m²",
+      "Zawartość wilgoci": "≤ 8%",
+      "Współczynnik oporu dyfuzyjnego μ": "54",
+      "Wodoszczelność": "Kat. A — brak przecieku po 24 h",
+      "Mrozoodporność": "Kat. A — bez odkształceń po 100 cyklach",
+      "Przewodnictwo cieplne λ": "≤ 0,2 W/m·K",
+      "Izolacyjność akustyczna": "> 41 dB"
+    }
+  },
+  {
+    "slug": "plyty-hpl",
+    "nazwa": "Płyty HPL",
+    "marka": "HPL",
+    "link": "https://azzuragroup.com/produkty/plyty-hpl/",
+    "opis": "Kompaktowe płyty HPL: laminat wysokociśnieniowy z warstwą ochronną UV po obu stronach. Na elewację, balkon, podbitkę, ogrodzenie i jako blat stołu. Ponad 140 dekorów: kamień, drewno, kolory jednolite i RAL.",
+    "formaty": [
+      "Elewacje: 1220×2440 / 1220×2800 / 1220×3050 mm; 1300×2800 / 1300×3050 mm (wybrane dekory)",
+      "Blaty: 1220×2440 / 1240×3050 / 620×3050 mm"
+    ],
+    "grubosci": [
+      "3–20 mm",
+      "Na zewnątrz od 6 mm (zalecane 6 i 8 mm)",
+      "Blaty: 6–20 mm"
+    ],
+    "zastosowania": [
+      "Elewacje wentylowane",
+      "Balkony i balustrady",
+      "Podbitki i ościeża",
+      "Ogrodzenia",
+      "Blaty i meble",
+      "Wnętrza"
+    ],
+    "cechy": [
+      "Ponad 140 dekorów",
+      "Warstwa ochronna UV po obu stronach",
+      "Odporne na deszcz, mróz, słońce i uderzenia",
+      "Klasa B-s1,d0 przy grubości od 6 mm"
+    ],
+    "parametry": {
+      "Materiał": "Kompaktowy laminat wysokociśnieniowy HPL",
+      "Klasyfikacja": "EN 438-6, typ EDF (zewnętrzny, do intensywnego użytkowania, trudnozapalny)",
+      "Reakcja na ogień": "B-s1,d0 przy grubości ≥ 6 mm (EN 13501-1)",
+      "Gęstość": "≥ 1,35 g/cm³ (EN ISO 1183-1)",
+      "Wytrzymałość na zginanie": "90 MPa (EN ISO 178)",
+      "Moduł sprężystości przy zginaniu": "≥ 9000 MPa (EN ISO 178)",
+      "Wyrywanie wkrętu": "> 3000 N (ISO 13894-1)",
+      "Odporność na wilgoć": "Przyrost masy 4,1% (EN 438-2-15)",
+      "Stabilność wymiarowa": "≤ 0,30% wzdłuż, ≤ 0,60% w poprzek (EN 438-2-17)",
+      "Odporność na UV": "1500 h, ocena wyglądu 4–5 (EN 438-2-28)",
+      "Emisja formaldehydu": "Klasa E1"
     }
   }
 ];

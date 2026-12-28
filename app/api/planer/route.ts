@@ -1,6 +1,8 @@
 import { getCurrentUser } from "@/lib/supabase/server";
 import { buildPlannerPlan, otherProduct, plannerRequestSchema } from "@/lib/planner";
-import { runWeekDrafts } from "@/lib/agent";
+import { rewritePost, runWeekDrafts } from "@/lib/agent";
+import { CHAT_BLOCKED, CHAT_FAKE_APPROVAL, findBlockedPhrase, findFakeApproval } from "@/lib/blockedPhrases";
+import { logSecurityEvent } from "@/lib/securityEvents";
 import { checkRateLimit, limitJsonResponse, type UsageRecorder } from "@/lib/rateLimit";
 
 export const maxDuration = 60;
@@ -9,7 +11,8 @@ export const maxDuration = 60;
  * Planer social media.
  * - plan: daty, święta i produkty (bez modelu, darmowe),
  * - produkt: „Inny produkt” (bez modelu),
- * - tydzien: szkice LinkedIn + Instagram dla jednego tygodnia (jedno wywołanie modelu).
+ * - tresc: nowa treść albo zmiana jednego posta i napisów na rolce (jedno wywołanie modelu),
+ * - tydzien: szkice LinkedIn, Instagram i TikTok dla jednego tygodnia (jedno wywołanie modelu).
  */
 export async function POST(req: Request) {
   // Zweryfikowana sesja Supabase (getClaims) – bez niej 401, zanim dotkniemy bazy albo modelu.
@@ -49,6 +52,16 @@ export async function POST(req: Request) {
       : Response.json({ ok: false, message: "Brak innych produktów w katalogu." }, { status: 404 });
   }
 
+  if (body.mode === "tresc") {
+    // Ta sama kontrola wejścia co w czacie, zanim cokolwiek trafi do modelu.
+    const input = [body.tytul, body.tekst, body.polecenie, ...body.sceny.flatMap((x) => [x.duzy, x.maly])].join("\n");
+    const phrase = findBlockedPhrase(input);
+    if (phrase || findFakeApproval(input)) {
+      await logSecurityEvent(user, "odrzucone wejście", "prośba o zmianę posta w planerze (/api/planer)");
+      return Response.json({ ok: false, message: phrase ? CHAT_BLOCKED : CHAT_FAKE_APPROVAL }, { status: 400 });
+    }
+  }
+
   const apiKey = process.env.OPENROUTER_API_KEY;
   const modelId = process.env.OPENROUTER_MODEL;
   if (!apiKey || !modelId) {
@@ -57,5 +70,6 @@ export async function POST(req: Request) {
       { status: 500 },
     );
   }
+  if (body.mode === "tresc") return rewritePost(body, { apiKey, modelId }, usage);
   return runWeekDrafts(body.posty, { apiKey, modelId }, usage);
 }
