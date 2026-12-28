@@ -1,24 +1,57 @@
-import { NavIconSvg } from "@/components/NavIcons";
-import { NAV_GROUPS } from "@/components/nav";
 import ThemeToggle from "@/components/ThemeToggle";
 import { loginPath } from "@/lib/authRedirect";
-import { PRODUCT_NAME, TRIAGE_EXAMPLE, TRIAGE_EXAMPLE_REASON } from "@/lib/product";
-import AppTour from "./AppTour";
+import { PRODUCT_NAME } from "@/lib/product";
 import RevealController from "./RevealController";
-import TriageDemo from "./TriageDemo";
 
 /**
- * Strona główna dla osób niezalogowanych (adres /): wejście do aplikacji i przegląd wszystkich narzędzi.
- * Lista narzędzi bierze się z menu (components/nav.ts), więc zawsze zgadza się z aplikacją.
- * Nie wywołuje modelu i nie czyta bazy. Wygląd: app/globals.css, sekcja „Strona powitalna”.
+ * Strona główna dla osób niezalogowanych (adres /): krótki poradnik, do czego służy aplikacja.
+ * Sam tekst i dwa zdjęcia z budowy (public/start). Nie wywołuje modelu i nie czyta bazy.
+ * Wygląd: app/globals.css, sekcje „Strona powitalna” oraz „Poradnik”.
  */
 
 const SIGNUP = "/login?konto=nowe";
 const LOGIN = "/login";
 
-// Narzędzia tylko dla administratora nie pokazują się na stronie bez logowania.
-const GROUPS = NAV_GROUPS.map((g) => ({ ...g, items: g.items.filter((i) => !i.adminOnly) })).filter((g) => g.items.length);
-const LINKS = Object.fromEntries(GROUPS.flatMap((g) => g.items.map((i) => [i.href, loginPath(i.href)])));
+const PORADNIK = [
+  {
+    kiedy: "Klient pyta o produkt",
+    narzedzie: "Czat",
+    href: "/",
+    kroki: [
+      "Wpisz pytanie tak, jak zadał je klient. Możesz też je podyktować.",
+      "Asystent sprawdzi katalog i karty techniczne.",
+      "Dostajesz odpowiedź i link do strony produktu.",
+    ],
+  },
+  {
+    kiedy: "W skrzynce czeka dużo zapytań",
+    narzedzie: "Sortowanie maili",
+    href: "/email-triage",
+    kroki: [
+      "Wklej zapytania z ostatnich dni.",
+      "Asystent ułoży je od najpilniejszego i napisze, dlaczego.",
+      "Do każdego masz kolejny krok i szkic odpowiedzi.",
+    ],
+  },
+  {
+    kiedy: "Trzeba odpisać na jedną wiadomość",
+    narzedzie: "Analiza wiadomości",
+    href: "/analiza",
+    kroki: ["Wklej wiadomość od klienta.", "Asystent przygotuje szkic odpowiedzi.", "Popraw go i wyślij ze swojej skrzynki."],
+  },
+  {
+    kiedy: "Potrzebne są posty na social media",
+    narzedzie: "Planer social media",
+    href: "/planer",
+    kroki: ["Wybierz miesiąc.", "Dostajesz plan i szkice na Instagram, LinkedIn i TikTok.", "Sprawdź tekst, popraw go i skopiuj do publikacji."],
+  },
+  {
+    kiedy: "Chcesz wiedzieć, co słychać na rynku",
+    narzedzie: "Briefingi",
+    href: "/briefings",
+    kroki: ["Rano otwórz najnowszy przegląd.", "Znajdziesz w nim wiadomości z branży budowlanej oraz kursy EUR i USD.", "Jest też pogoda w Rzeszowie."],
+  },
+];
 
 function Logo() {
   return (
@@ -29,45 +62,8 @@ function Logo() {
   );
 }
 
-/** Tło z głębią: siatka i miękkie plamy światła w powolnym ruchu (bez ruchu przy ograniczonych animacjach). */
-function DepthBackground() {
-  return (
-    <div className="lp-depth" aria-hidden="true">
-      <svg className="lp-grid" width="100%" height="100%">
-        <defs>
-          <pattern id="lp-grid-pattern" width="44" height="44" patternUnits="userSpaceOnUse">
-            <path d="M44 0H0V44" fill="none" stroke="currentColor" strokeWidth="1" />
-          </pattern>
-        </defs>
-        <rect width="100%" height="100%" fill="url(#lp-grid-pattern)" />
-      </svg>
-      <span className="lp-orb lp-orb-1" />
-      <span className="lp-orb lp-orb-2" />
-      <span className="lp-orb lp-orb-3" />
-    </div>
-  );
-}
-
-const FAQ = [
-  {
-    q: "Czy muszę coś instalować?",
-    a: "Nie. Asystent działa w przeglądarce, na komputerze i na telefonie. Logujesz się e-mailem i hasłem albo kontem Google.",
-  },
-  {
-    q: "Co dzieje się z moimi danymi?",
-    a: "Rozmowy, profil i notatki widzi tylko Twoje konto, a poranne briefingi są wspólne dla zespołu. Pytanie trafia do usługi AI, która przygotowuje odpowiedź. Aplikacja niczego nie wysyła klientom i niczego sama nie publikuje. Przygotowuje szkice do sprawdzenia.",
-  },
-  {
-    q: "Skąd asystent bierze dane o produktach?",
-    a: "Z katalogu produktów Azzura Group zapisanego w aplikacji. Do odpowiedzi dołącza link do strony produktu. Jeśli jakiejś informacji nie ma w katalogu, mówi o tym wprost zamiast zgadywać.",
-  },
-  {
-    q: "Jakie są limity?",
-    a: "Każda osoba ma limit pytań na godzinę i dzienny limit pracy asystenta. Gdy go przekroczysz, aplikacja pokaże, za ile czasu możesz wrócić.",
-  },
-];
-
 export default function Landing() {
+  /* eslint-disable @next/next/no-img-element */
   return (
     <div className="lp">
       <RevealController />
@@ -89,96 +85,78 @@ export default function Landing() {
       </header>
 
       <main>
-        <section className="lp-hero" aria-labelledby="lp-hero-h">
-          <DepthBackground />
-          <div className="lp-hero-inner lp-wrap">
-            <div className="lp-hero-head">
-              <h1 id="lp-hero-h" className="lp-h1">
-                <span>Zapytania, produkty i{"\u00a0"}social{"\u00a0"}media.</span> <span className="lp-h1-accent">W jednej aplikacji.</span>
-              </h1>
+        <section className="st-hero" aria-labelledby="st-h">
+          <div className="st-copy">
+            <h1 id="st-h">Asystent, który zna nasze produkty</h1>
+            <p>Pomaga odpowiadać klientom, porządkuje zapytania i planuje posty.</p>
+            <div className="st-cta">
+              <a className="st-btn" href={LOGIN}>
+                Zaloguj się
+              </a>
+              <a className="st-link" href="#poradnik">
+                Zobacz, jak działa
+              </a>
             </div>
-            <div className="lp-hero-copy">
-              <p className="lp-lead">Narzędzia dla sprzedaży i marketingu Azzura Group. Kliknij jedno z nich i zobacz, co robi.</p>
-              <div className="lp-cta-row">
-                <a className="lp-btn lp-btn-primary lp-btn-big" href={LOGIN}>
-                  Zaloguj się
-                </a>
-                <a className="lp-link-light" href={SIGNUP}>
-                  Załóż konto
-                </a>
-              </div>
+          </div>
+          <div className="st-stage">
+            <div className="st-scene" aria-hidden="true">
+              <img className="st-photo st-photo-frame" src="/start/budowa-szkielet.webp" alt="" />
+              <img className="st-photo st-photo-boards" src="/start/budowa-plyty.webp" alt="" />
+              <span className="st-edge" />
             </div>
-            <div className="lp-hero-demo">
-              <AppTour links={LINKS} triage={<TriageDemo mails={TRIAGE_EXAMPLE} reason={TRIAGE_EXAMPLE_REASON} />} />
-            </div>
+            <img className="st-man" src="/ludek/doradca.webp" alt="Doradca Azzura Group w białym kasku, z tabletem w ręku" width={560} height={1060} draggable={false} />
           </div>
         </section>
 
-        <section className="lp-section" aria-labelledby="lp-tools-h">
+        <section id="poradnik" className="lp-section st-guide" aria-labelledby="st-guide-h">
           <div className="lp-wrap">
             <div className="lp-section-head" data-reveal="up">
-              <h2 id="lp-tools-h" className="lp-h2">
-                Wszystko, co jest w środku
+              <h2 id="st-guide-h" className="lp-h2">
+                Do czego służy ta aplikacja
               </h2>
-              <p className="lp-muted">Układ jest taki sam jak w menu aplikacji. Po zalogowaniu wejdziesz prosto do wybranego narzędzia.</p>
+              <p className="lp-muted">Wybierz sytuację i zobacz, co zrobić krok po kroku.</p>
             </div>
-            <div className="lp-tools">
-              {GROUPS.map((g) => (
-                <section key={g.label} className="lp-tools-group" aria-labelledby={`lp-tools-${g.label}`}>
-                  <h3 id={`lp-tools-${g.label}`}>{g.label}</h3>
-                  <ul>
-                    {g.items.map((i) => (
-                      <li key={i.href}>
-                        <a href={LINKS[i.href]}>
-                          <NavIconSvg name={i.icon} />
-                          <span>
-                            <strong>{i.label}</strong>
-                            <span>{i.description}</span>
-                          </span>
-                        </a>
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-              ))}
-            </div>
-          </div>
-        </section>
-
-        {/* ---------- Pytania i odpowiedzi ---------- */}
-        <section className="lp-section lp-faq lp-section-alt" aria-labelledby="lp-faq-h">
-          <div className="lp-wrap lp-faq-grid">
-            <div className="lp-faq-head" data-reveal="up">
-              <h2 id="lp-faq-h" className="lp-h2">
-                Zanim zaczniesz
-              </h2>
-            </div>
-            <div className="lp-faq-list" data-reveal="fade">
-              {FAQ.map((f, i) => (
-                <details key={f.q} className="lp-qa" open={i === 0}>
+            <div className="st-list">
+              {PORADNIK.map((p, i) => (
+                <details key={p.href} name="poradnik" open={i === 0}>
                   <summary>
-                    <span>{f.q}</span>
-                    <span className="lp-qa-icon" aria-hidden="true" />
+                    <span>{p.kiedy}</span>
+                    <span className="st-plus" aria-hidden="true" />
                   </summary>
-                  <p>{f.a}</p>
+                  <div className="st-steps">
+                    <ol>
+                      {p.kroki.map((k) => (
+                        <li key={k}>{k}</li>
+                      ))}
+                    </ol>
+                    <a href={loginPath(p.href)}>Otwórz: {p.narzedzie}</a>
+                  </div>
                 </details>
               ))}
             </div>
           </div>
         </section>
-      </main>
 
-      <footer className="lp-footer">
-        <div className="lp-wrap lp-footer-inner">
-          <span className="lp-brand">
-            <Logo />
-            <span>{PRODUCT_NAME}</span>
-          </span>
-          <a className="lp-footer-link" href={LOGIN}>
-            Zaloguj się
-          </a>
-        </div>
-      </footer>
+        <section className="st-end" aria-labelledby="st-end-h">
+          <div className="lp-wrap st-end-inner">
+            <h2 id="st-end-h" className="lp-h2">
+              Ostatnie słowo należy do Ciebie
+            </h2>
+            <div>
+              <p>Asystent przygotowuje szkice. Niczego sam nie wysyła klientom, nie publikuje i nie podaje cen. Zanim coś wyślesz, sprawdź tekst.</p>
+              <div className="st-cta">
+                <a className="st-btn" href={LOGIN}>
+                  Zaloguj się
+                </a>
+                <a className="st-link" href={SIGNUP}>
+                  Załóż konto
+                </a>
+              </div>
+            </div>
+          </div>
+        </section>
+      </main>
     </div>
   );
+  /* eslint-enable @next/next/no-img-element */
 }

@@ -13,7 +13,7 @@ import { WELCOME_MESSAGE_ID, greetingName, needsOnboarding, welcomeText } from "
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: { absolute: `${PRODUCT_NAME} – zapytania, produkty i social media` },
+  title: { absolute: `${PRODUCT_NAME} – do czego służy` },
   description: PRODUCT_DESCRIPTION,
 };
 
