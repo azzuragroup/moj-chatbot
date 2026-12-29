@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import DictateButton from "./DictateButton";
-import PostExport from "./PostExport";
+import PostPreview from "./PostPreview";
 import ReelEditor from "./ReelEditor";
 import {
   blankPost,
@@ -14,8 +14,8 @@ import {
   FORMATS,
   findPlanFile,
   freeName,
-  groupByDay,
   monthKey,
+  materialFolders,
   newMaterials,
   isImage,
   isVideo,
@@ -23,15 +23,12 @@ import {
   MEDIA_TYPES,
   MAX_PLAN_BYTES,
   parseContentPlan,
-  postProblems,
   postStatus,
   PROFILES,
   reelFiles,
-  reelLength,
   safeMediaName,
   sortPosts,
   suggestFormat,
-  visibleScenes,
   type Channel,
   type ContentPlan as Plan,
   type ContentPost,
@@ -59,11 +56,14 @@ const STEPS = ["Plan miesiąca", "Sprawdź i zatwierdź", "Gotowe do publikacji"
 type Older = { month: string; name: string };
 
 type FolderReply =
-  | { ok: true; online: boolean; month: string; months: string[]; plan: Plan; media: string[]; library: string[]; older: Older[]; fresh: { total: number; names: string[] } }
+  | { ok: true; online: boolean; month: string; months: string[]; plan: Plan; media: string[]; library: string[]; folders: Record<string, string[]>; older: Older[]; fresh: { total: number; names: string[] } }
   | { ok: false; off?: boolean; message: string };
 
 const mediaUrl = (month: string, name: string) =>
   `/api/planer/folder/plik?miesiac=${encodeURIComponent(month)}&nazwa=${encodeURIComponent(name)}`;
+
+/** Mała wersja zdjęcia z serwera, żeby listy wczytywały się szybko. */
+const thumbUrl = (url: string) => (url.startsWith("/api/") ? `${url}&mini=1` : url);
 
 /** Miniatura w liście: zdjęcie, klatka filmu albo puste pole z pierwszą literą kanału. */
 function PlanThumb({ post, media }: { post: ContentPost; media: Record<string, string> }) {
@@ -75,26 +75,8 @@ function PlanThumb({ post, media }: { post: ContentPost; media: Record<string, s
     <video className="plan-thumb" src={`${url}#t=0.8`} muted playsInline preload="metadata" aria-hidden="true" />
   ) : (
     // eslint-disable-next-line @next/next/no-img-element
-    <img className="plan-thumb" src={url} alt="" loading="lazy" />
+    <img className="plan-thumb" src={thumbUrl(url)} alt="" loading="lazy" />
   );
-}
-
-/** Co jest w poście: liczba ujęć, długość i pliki, których nie ma w folderze. */
-function postSummary(p: ContentPost, media: Record<string, string>) {
-  const format = formatOf(p);
-  const scenes = visibleScenes(format, p.rolka?.sceny ?? []);
-  const names = p.rolka ? reelFiles({ ...p.rolka, sceny: scenes, film: format === "rolka" ? p.rolka.film : undefined }) : (p.pliki ?? []);
-  const shots = scenes.length || names.length;
-  const lost = names.filter((n) => !media[fileKey(n)]);
-  return [
-    format === "post" ? "Jedna grafika" : shots ? `${format === "karuzela" ? "Plansze" : "Ujęcia"}: ${shots}` : "",
-    format === "rolka" && scenes.length ? `${Math.round(reelLength(scenes))} s` : "",
-    format === "rolka" && p.rolka?.film ? "film gotowy" : "",
-    format !== "rolka" && p.rolka?.grafiki?.length ? "grafiki gotowe" : "",
-    lost.length ? `brakuje plików: ${lost.join(", ")}` : "",
-  ]
-    .filter(Boolean)
-    .join(" · ");
 }
 
 /** Nowy post: temat, format, profil i dzień. Format podpowiada harmonogram, żeby nie szły dwa takie same pod rząd. Po dodaniu otwiera się edytor ze zdjęciami i napisami. */
@@ -179,88 +161,6 @@ function NewPostForm({ month, posts, onCreate, onClose }: { month: string; posts
   );
 }
 
-/** Cały post: podgląd pliku, tekst do poprawy i zatwierdzenie. */
-function PostCard({
-  post: p,
-  media,
-  onChange,
-  onOpen,
-}: {
-  post: ContentPost;
-  media: Record<string, string>;
-  onChange: (change: Partial<ContentPost>) => void;
-  onOpen: () => void;
-}) {
-  const problems = postProblems(p);
-  return (
-    <article className="content-post" data-approved={p.zatwierdzony}>
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      {p.obraz && <img src={p.obraz} alt="" loading="lazy" />}
-      <PostMedia names={previewFiles(p)} media={media} />
-      <div className="content-post-body">
-        <p className="content-post-meta">
-          <span className={`content-channel content-channel-${p.kanal}`}>{CHANNEL_LABEL[p.kanal]}</span>
-          <span>
-            {p.konto}, {p.godzina}
-          </span>
-        </p>
-        <h4>{p.tytul}</h4>
-        <textarea
-          aria-label={`Tekst: ${p.tytul}`}
-          value={p.tekst}
-          rows={7}
-          // Zmieniony tekst trzeba zatwierdzić od nowa.
-          onChange={(e) => onChange({ tekst: e.target.value, zatwierdzony: false })}
-        />
-        {p.uwaga && <p className="content-post-hint">Sprawdź: {p.uwaga}</p>}
-        {problems.map((x) => (
-          <p key={x} className="content-post-hint">
-            {x}
-          </p>
-        ))}
-        <button type="button" className="button-secondary" onClick={onOpen}>
-          Zobacz i zmień
-        </button>
-        <button
-          type="button"
-          className={p.zatwierdzony ? "button-secondary" : undefined}
-          disabled={!p.zatwierdzony && problems.length > 0}
-          onClick={() => onChange({ zatwierdzony: !p.zatwierdzony })}
-        >
-          {p.zatwierdzony ? "Cofnij zatwierdzenie" : "Zatwierdź"}
-        </button>
-        <PostExport post={p} media={media} />
-      </div>
-    </article>
-  );
-}
-
-/** Pliki do podglądu: gotowy film albo grafiki, a gdy ich nie ma, zdjęcia ze scen. */
-function previewFiles(p: ContentPost) {
-  const format = formatOf(p);
-  if (!p.rolka) return p.pliki ?? [];
-  const ready = format === "rolka" ? (p.rolka.film ? [p.rolka.film] : []) : (p.rolka.grafiki ?? []);
-  return ready.length ? ready : visibleScenes(format, p.rolka.sceny).map((s) => s.plik);
-}
-
-/** Pierwszy plik posta: film z przyciskiem odtwarzania albo zdjęcie. */
-function PostMedia({ names, media }: { names: string[]; media: Record<string, string> }) {
-  if (!names.length) return null;
-  const url = media[fileKey(names[0])];
-  if (!url) return <p className="content-post-missing">Nie ma pliku „{names[0]}” w tym folderze.</p>;
-  return (
-    <>
-      {/\.(mp4|mov|webm)$/i.test(names[0]) ? (
-        <video src={url} controls playsInline preload="metadata" />
-      ) : (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={url} alt="" loading="lazy" />
-      )}
-      {names.length > 1 && <p className="content-post-more">Razem plików w poście: {names.length}</p>}
-    </>
-  );
-}
-
 /**
  * Plan treści z folderu na komputerze: podgląd, poprawki i zatwierdzanie.
  * Na komputerze z folderem Azzura-Studio (localhost) posty widać od razu, a zatwierdzenia zapisują się w folderze.
@@ -272,6 +172,7 @@ export default function ContentPlan() {
   const [media, setMedia] = useState<Record<string, string>>({});
   // Zdjęcia i filmy, które można wstawić do rolki.
   const [library, setLibrary] = useState<string[]>([]);
+  const [folders, setFolders] = useState<Record<string, string[]>>({});
   // Niewykorzystane pliki z wcześniejszych miesięcy (tylko plan z folderu na tym komputerze).
   const [older, setOlder] = useState<Older[]>([]);
   const blobs = useRef<string[]>([]);
@@ -285,7 +186,8 @@ export default function ContentPlan() {
   useEffect(() => () => fresh.items.forEach((x) => x.url.startsWith("blob:") && URL.revokeObjectURL(x.url)), [fresh]);
   const [dirty, setDirty] = useState(false);
   const [saved, setSaved] = useState(false);
-  const [view, setView] = useState<"lista" | "dni">("lista");
+  // Wpis pokazany obok listy. Bez wyboru: pierwszy z listy (na telefonie dopiero po kliknięciu „Podgląd”).
+  const [picked, setPicked] = useState<string | null>(null);
   const [kind, setKind] = useState<Format | "all">("all");
   const [status, setStatus] = useState<PostStatus | "all">("all");
   const [openId, setOpenId] = useState<string | null>(null);
@@ -313,11 +215,13 @@ export default function ContentPlan() {
       setSaveState("");
       setAuto({ month: reply.month, months: reply.months, online: reply.online });
       setLibrary(reply.library);
+      setFolders(reply.folders);
       setOlder(reply.older);
       setMedia(Object.fromEntries([...reply.media, ...reply.library].map((n) => [fileKey(n), mediaUrl(reply.month, n)])));
       setFresh({ total: reply.fresh.total, items: reply.fresh.names.map((name) => ({ name, url: mediaUrl(reply.month, name) })) });
       setPlan(reply.plan);
       setOpenId(null);
+      setPicked(null);
       setKind("all");
       setStatus("all");
       setChannel("all");
@@ -413,7 +317,7 @@ export default function ContentPlan() {
     if (!files.length) return;
     const file = findPlanFile(files);
     if (!file) {
-      setError("W tym folderze nie ma jeszcze planu. Wybierz folder miesiąca, np. „01 Styczeń 2027”.");
+      setError("W tym folderze nie ma jeszcze planu. Wybierz folder Azzura-Studio z Dokumentów.");
       return;
     }
     if (dirty && !confirm("Masz niepobrane zmiany w planie. Otworzyć inny folder i je stracić?")) return;
@@ -431,6 +335,7 @@ export default function ContentPlan() {
     dropBlobs();
     setMedia(Object.fromEntries(usable.map((f) => [fileKey(f.name), blobUrl(f)])));
     setLibrary(usable.map((f) => f.name));
+    setFolders(materialFolders(files));
     const extra = newMaterials(files, result.plan.posty);
     setFresh({ total: extra.length, items: extra.slice(0, 12).map((f) => ({ name: f.name, url: URL.createObjectURL(f) })) });
     setAuto(null);
@@ -441,6 +346,7 @@ export default function ContentPlan() {
     setKind("all");
     setStatus("all");
     setOpenId(null);
+    setPicked(null);
     setSaved(false);
     setDirty(false);
   }
@@ -451,7 +357,7 @@ export default function ContentPlan() {
     return url;
   }
 
-  /** Plik do folderu miesiąca (na tym komputerze) albo tylko do podglądu w tej karcie. */
+  /** Plik do wspólnego folderu „Materiały” albo „Gotowe” (na tym komputerze) albo tylko do podglądu w tej karcie. */
   async function addFile(file: Blob, name: string, kind: "material" | "rolka" | "grafika"): Promise<{ ok: true; name: string } | { ok: false; message: string }> {
     const safe = safeMediaName(name);
     if (!safe) return { ok: false, message: "wybierz zdjęcie JPG, PNG, WebP albo film MP4, MOV, WebM." };
@@ -570,12 +476,14 @@ export default function ContentPlan() {
     setStatus("all");
     setChannel("all");
     setKind("all");
-    setView("lista");
+    setPicked(post.id);
     setOpenId(post.id);
     setCreating(false);
-    setTimeout(() => document.getElementById(`post-${post.id}`)?.scrollIntoView({ block: "start" }), 50);
+    show(post.id);
     return "";
   }
+
+  const show = (id: string) => setTimeout(() => document.getElementById(`post-${id}`)?.scrollIntoView({ block: "start" }), 50);
 
   async function removeReel(post: ContentPost) {
     if (!confirm(`Usunąć z planu post „${post.tytul}”? Zdjęcia i filmy zostaną.`)) return;
@@ -603,7 +511,30 @@ export default function ContentPlan() {
   const count = (x: PostStatus) => plan?.posty.filter((p) => postStatus(p) === x).length ?? 0;
   const allApproved = Boolean(plan && approved === plan.posty.length);
   const step = !plan ? 0 : allApproved || saved ? 2 : 1;
+  const shown = visible.find((p) => p.id === picked) ?? visible[0];
+  const edited = plan?.posty.find((p) => p.id === openId);
   const used = CHANNELS.filter((c) => plan?.posty.some((p) => p.kanal === c));
+
+  const editor = (p: ContentPost) => (
+    <ReelEditor
+      post={p}
+      media={media}
+      library={library}
+      folders={folders}
+      older={older.map((x) => ({ ...x, url: mediaUrl(x.month, x.name) }))}
+      onBorrow={borrow}
+      inFolder={Boolean(auto)}
+      online={Boolean(auto?.online)}
+      onChange={(change) => update(p.id, change)}
+      onRemove={p.wlasny ? () => removeReel(p) : undefined}
+      onAdd={(file) => addFile(file, file.name, "material")}
+      onExport={(file, slide) =>
+        slide
+          ? addFile(file, `${formatOf(p)}-${p.id}-${p.data}-${slide}.jpg`, "grafika")
+          : addFile(file, `rolka-${p.id}-${p.data}.${file.type.includes("mp4") ? "mp4" : "webm"}`, "rolka")
+      }
+    />
+  );
 
   return (
     <section className="content-plan" aria-labelledby="plan-z-folderu">
@@ -615,7 +546,7 @@ export default function ContentPlan() {
               ? `Zatwierdzone: ${approved} z ${plan.posty.length}${auto ? ` · ${(auto.online ? SAVE_ONLINE : SAVE_LABEL)[saveState]}` : ""}`
               : loading
                 ? "Wczytuję plan…"
-                : "Wybierz folder miesiąca z Dokumenty / Azzura-Studio. Zdjęcia i teksty zostają na Twoim komputerze."}
+                : "Wybierz folder Azzura-Studio z Dokumentów. Zdjęcia i teksty zostają na Twoim komputerze."}
           </p>
         </div>
         <div className="content-plan-actions">
@@ -639,7 +570,7 @@ export default function ContentPlan() {
             </button>
           )}
           {!auto && !loading && <button type="button" className={plan ? "button-secondary" : undefined} onClick={() => folderRef.current?.click()}>
-            {plan ? "Inny miesiąc" : "Wybierz folder miesiąca"}
+            {plan ? "Inny folder" : "Wybierz folder Azzura-Studio"}
           </button>}
           {auto && !auto.online && (
             <button type="button" className="button-secondary" disabled={Boolean(syncing)} onClick={sync}>
@@ -708,8 +639,8 @@ export default function ContentPlan() {
           </div>
 
           {fresh.total > 0 && (
-            <section className="plan-fresh" aria-labelledby="nowe-materialy">
-              <h3 id="nowe-materialy">Nowe materiały: {fresh.total}</h3>
+            <details className="plan-fresh">
+              <summary>Jeszcze niewykorzystane zdjęcia i filmy: {fresh.total}</summary>
               <p className="note">Tych zdjęć i filmów nie ma jeszcze w żadnym poście. Możesz poprosić Claude o posty na ich podstawie.</p>
               <ul>
                 {fresh.items.map((x) => (
@@ -718,12 +649,12 @@ export default function ContentPlan() {
                       <video src={`${x.url}#t=0.8`} muted playsInline preload="metadata" aria-label={x.name} />
                     ) : (
                       // eslint-disable-next-line @next/next/no-img-element
-                      <img src={x.url} alt={x.name} loading="lazy" />
+                      <img src={thumbUrl(x.url)} alt={x.name} loading="lazy" />
                     )}
                   </li>
                 ))}
               </ul>
-            </section>
+            </details>
           )}
 
           {older.length > 0 && (
@@ -732,39 +663,42 @@ export default function ContentPlan() {
             </p>
           )}
 
-          <div className="content-plan-filter" role="group" aria-label="Widok">
-            {(["lista", "dni"] as const).map((v) => (
-              <button key={v} type="button" className="button-secondary inline-btn" aria-pressed={view === v} onClick={() => setView(v)}>
-                {v === "lista" ? "Lista" : "Dzień po dniu"}
-              </button>
-            ))}
-          </div>
-
-          <div className="content-plan-filter" role="group" aria-label="Kanał">
-            {(["all", ...used] as const).map((c) => (
-              <button key={c} type="button" className="button-secondary inline-btn" aria-pressed={channel === c} onClick={() => setChannel(c)}>
-                {c === "all" ? "Wszystkie kanały" : CHANNEL_LABEL[c]}
-              </button>
-            ))}
-          </div>
-
-          <div className="content-plan-filter" role="group" aria-label="Format">
-            {(["all", ...FORMATS] as const).map((f) => (
-              <button key={f} type="button" className="button-secondary inline-btn" aria-pressed={kind === f} onClick={() => setKind(f)}>
-                {f === "all" ? "Wszystkie formaty" : `${FORMAT_LABEL[f]} (${plan.posty.filter((p) => formatOf(p) === f).length})`}
-              </button>
-            ))}
+          <div className="plan-bar">
+            <h3>Wpisy na cały miesiąc</h3>
+            <select aria-label="Kanał" value={channel} onChange={(e) => setChannel(e.target.value as Channel | "all")}>
+              {(["all", ...used] as const).map((c) => (
+                <option key={c} value={c}>
+                  {c === "all" ? "Wszystkie kanały" : CHANNEL_LABEL[c]}
+                </option>
+              ))}
+            </select>
+            <select aria-label="Format" value={kind} onChange={(e) => setKind(e.target.value as Format | "all")}>
+              {(["all", ...FORMATS] as const).map((f) => (
+                <option key={f} value={f}>
+                  {f === "all" ? "Wszystkie formaty" : `${FORMAT_LABEL[f]} (${plan.posty.filter((p) => formatOf(p) === f).length})`}
+                </option>
+              ))}
+            </select>
           </div>
 
           {visible.length === 0 && <p className="note">W tym widoku nie ma postów.</p>}
 
-          {view === "lista" && visible.length > 0 && (
-            <ul className="plan-list">
-              {visible.map((p) => {
-                const open = openId === p.id;
-                return (
-                  <li key={p.id} id={`post-${p.id}`} className="plan-row" data-open={open}>
-                    <div className="plan-row-main">
+          {edited ? (
+            <section id={`post-${edited.id}`} className="plan-edit" aria-label={`Zmiana posta: ${edited.tytul}`}>
+              <div className="plan-edit-top">
+                <h3>{edited.tytul}</h3>
+                <button type="button" onClick={() => { setOpenId(null); setPicked(edited.id); show(edited.id); }}>
+                  Gotowe, wróć do listy
+                </button>
+              </div>
+              {editor(edited)}
+            </section>
+          ) : (
+            shown && (
+              <div className="plan-split">
+                <ul className="plan-list">
+                  {visible.map((p) => (
+                    <li key={p.id} id={`post-${p.id}`} className="plan-row" data-picked={p === shown}>
                       <span className="plan-row-date">
                         <strong>{shortDate(p.data)}</strong>
                         {p.godzina}
@@ -772,88 +706,42 @@ export default function ContentPlan() {
                       <PlanThumb post={p} media={media} />
                       <span className="plan-row-title">
                         <strong>{p.tytul}</strong>
-                        <span className="content-post-meta">
-                          <span className={`content-channel content-channel-${p.kanal}`}>{CHANNEL_LABEL[p.kanal]}</span>
-                          <span className="content-format">{FORMAT_LABEL[formatOf(p)]}</span>
-                          {p.konto}
+                        <span className="plan-row-info">
+                          {CHANNEL_LABEL[p.kanal]}
+                          {p.konto === "dragonwood.pl" ? " Dragonwood" : ""}, {FORMAT_LABEL[formatOf(p)].toLowerCase()}
                         </span>
-                        <span className="plan-row-info">{postSummary(p, media)}</span>
-                        {!open && p.tekst && <span className="plan-row-text">{p.tekst}</span>}
-                        {!open && p.uwaga && <span className="plan-row-info">Sprawdź: {p.uwaga}</span>}
-                        {!open && postProblems(p).map((x) => <span key={x} className="plan-row-info">{x}</span>)}
                       </span>
-                      <span className={`plan-status plan-status-${postStatus(p)}`}>{STATUS_LABEL[postStatus(p)]}</span>
-                      <span className="plan-row-actions">
-                        <button
-                          type="button"
-                          className="button-secondary inline-btn"
-                          aria-expanded={open}
-                          aria-label={`${open ? "Zwiń" : "Zobacz i zmień"}: ${p.tytul}`}
-                          onClick={() => setOpenId(open ? null : p.id)}
-                        >
-                          {open ? "Zwiń" : "Zobacz i zmień"}
-                        </button>
-                        <button
-                          type="button"
-                          className={`inline-btn${p.zatwierdzony ? " button-secondary" : ""}`}
-                          disabled={!p.zatwierdzony && postProblems(p).length > 0}
-                          aria-label={`${p.zatwierdzony ? "Cofnij zatwierdzenie" : "Zatwierdź"}: ${p.tytul}`}
-                          onClick={() => update(p.id, { zatwierdzony: !p.zatwierdzony })}
-                        >
-                          {p.zatwierdzony ? "Cofnij" : "Zatwierdź"}
+                      <span className="plan-row-end">
+                        <span className={`plan-status plan-status-${postStatus(p)}`}>{STATUS_LABEL[postStatus(p)]}</span>
+                        <button type="button" className="button-secondary inline-btn" aria-pressed={p === shown} aria-label={`Podgląd: ${p.tytul}`} onClick={() => setPicked(p.id)}>
+                          Podgląd
                         </button>
                       </span>
-                    </div>
-                    {open && (
-                      <ReelEditor
-                        post={p}
-                        media={media}
-                        library={library}
-                        older={older.map((x) => ({ ...x, url: mediaUrl(x.month, x.name) }))}
-                        onBorrow={borrow}
-                        inFolder={Boolean(auto)}
-                        online={Boolean(auto?.online)}
-                        onChange={(change) => update(p.id, change)}
-                        onRemove={p.wlasny ? () => removeReel(p) : undefined}
-                        onAdd={(file) => addFile(file, file.name, "material")}
-                        onExport={(file, slide) =>
-                          slide
-                            ? addFile(file, `${formatOf(p)}-${p.id}-${p.data}-${slide}.jpg`, "grafika")
-                            : addFile(file, `rolka-${p.id}-${p.data}.${file.type.includes("mp4") ? "mp4" : "webm"}`, "rolka")
-                        }
-                      />
-                    )}
-                    <PostExport post={p} media={media} />
-                  </li>
-                );
-              })}
-            </ul>
+                    </li>
+                  ))}
+                </ul>
+                <aside className="plan-side" data-open={picked === shown.id} aria-label="Podgląd wpisu">
+                  <button type="button" className="button-secondary plan-side-close" onClick={() => setPicked(null)}>
+                    Zamknij podgląd
+                  </button>
+                  <PostPreview
+                    key={shown.id}
+                    post={shown}
+                    media={media}
+                    dzien={dayLabel(shown.data)}
+                    status={<span className={`plan-status plan-status-${postStatus(shown)}`}>{STATUS_LABEL[postStatus(shown)]}</span>}
+                    onEdit={() => { setOpenId(shown.id); show(shown.id); }}
+                    onApprove={() => { setPicked(shown.id); update(shown.id, { zatwierdzony: !shown.zatwierdzony }); }}
+                  />
+                </aside>
+              </div>
+            )
           )}
 
-          {view === "dni" &&
-            groupByDay(visible).map((day) => (
-              <div key={day.data} className="content-day">
-                <h3>{dayLabel(day.data)}</h3>
-                <div className="content-day-posts">
-                  {day.posty.map((p) => (
-                    <PostCard
-                      key={p.id}
-                      post={p}
-                      media={media}
-                      onChange={(change) => update(p.id, change)}
-                      onOpen={() => {
-                        setView("lista");
-                        setOpenId(p.id);
-                      }}
-                    />
-                  ))}
-                </div>
-              </div>
-            ))}
           <p className="planner-footer">
             {auto
-              ? "Zatwierdzenia i poprawki zapisują się same w folderze tego miesiąca. Niczego stąd nie publikujemy."
-              : "Zatwierdzenie niczego nie publikuje. Pobierz plan i zapisz go w folderze „Zatwierdzone” tego miesiąca."}
+              ? "Zatwierdzenia i poprawki zapisują się same. Niczego stąd nie publikujemy."
+              : "Zatwierdzenie niczego nie publikuje. Pobierz plan i zapisz go w folderze „Plan”."}
           </p>
         </>
       )}

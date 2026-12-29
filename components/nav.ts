@@ -36,7 +36,7 @@ export const NAV_GROUPS: NavGroup[] = [
     items: [
       { href: "/", label: "Czat", icon: "chat", title: "Czat", description: "Zapytaj o produkt Azzura, np. o klasę reakcji na ogień albo zastosowania. Odpowiedź dostaniesz z linkiem do strony produktu." },
       { href: "/history", label: "Historia", icon: "history", title: "Historia rozmów", description: "Najnowsze rozmowy są na górze – kliknij rozmowę, żeby do niej wrócić." },
-      { href: "/upload", label: "Baza wiedzy", icon: "knowledge", title: "Baza wiedzy", description: "Dokumenty, z których asystent korzysta, gdy odpowiada na pytania.", adminOnly: true },
+      { href: "/upload", label: "Baza wiedzy", icon: "knowledge", title: "Baza wiedzy", description: "Dokumenty, z których asystent korzysta, gdy odpowiada na pytania: wspólne dla firmy i Twoje własne." },
     ],
   },
   {

@@ -74,7 +74,7 @@ Otwórz http://localhost:3000, załóż konto i zaloguj się.
 
 ### 5. Baza wiedzy
 
-Zaloguj się adresem z `ADMIN_EMAILS`, otwórz „Baza wiedzy” i dodaj dokument: wklej tekst albo wczytaj plik. Potem zapytaj o niego w czacie. Dokumenty z tytułem „Karta techniczna: …” czyta asystent każdej zalogowanej osoby, a pozostałe tylko ich autora.
+Otwórz „Baza wiedzy” i dodaj dokument: wklej tekst albo wczytaj plik .txt lub .md. Potem zapytaj o niego w czacie. Każda osoba ma własne dokumenty, których nikt inny nie widzi. Administrator (`ADMIN_EMAILS`) może też dodać dokument dla wszystkich.
 
 ## Sprawdzenie
 
@@ -98,14 +98,14 @@ Testy nie łączą się z siecią i nie potrzebują kluczy.
 ## Bezpieczeństwo i koszty
 
 - Każdy endpoint dla ludzi sprawdza sesję i bez niej odpowiada 401, zanim dotknie bazy albo modelu.
-- Rozmowy, profile, notatki i wyniki misji mają RLS: każda osoba widzi tylko swoje wiersze. Karty techniczne są wspólne, ale tylko do odczytu.
+- Rozmowy, profile, notatki i wyniki misji mają RLS: każda osoba widzi tylko swoje wiersze. Wspólna baza wiedzy jest dla wszystkich tylko do odczytu.
 - Limity: wywołania na godzinę i tokeny na dzień. Gdy licznik nie działa, aplikacja odmawia.
 - Wejście jest sprawdzane przed modelem, a odpowiedź przed pokazaniem.
 - Pełne zasady: `AGENTS.md`. Audyty: `AUDYT_BEZPIECZENSTWA.md` i `AUDYT_BEZPIECZENSTWA_2026-12-03.md`.
 
 ## Znane ograniczenia
 
-- Wspólne są tylko karty techniczne. Pozostałe dokumenty widzi wyłącznie ich autor.
+- Do bazy wiedzy można dodać tekst albo plik .txt i .md. PDF i Word trzeba wkleić jako tekst.
 - Kilka zapytań wysłanych w tej samej chwili może minimalnie przekroczyć limit godzinowy.
 - Lista zakazanych zwrotów nie wyłapie każdej próby manipulacji, dlatego jest tylko jedną z kilku warstw.
 - Odpowiedź pojawia się w całości, a nie słowo po słowie, bo najpierw przechodzi kontrolę.

@@ -1,6 +1,5 @@
 "use client";
 
-import { Montserrat, Playfair_Display } from "next/font/google";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   applyScenes,
@@ -30,14 +29,11 @@ import {
   type rewriteOutputSchema,
   type Scene,
 } from "@/lib/contentPlanCore";
-import { drawReel, loadLogo, recordReel, REEL_H, REEL_W, syncVideos, type ReelAsset, type ReelStyle } from "@/lib/reelDraw";
+import { drawReel, loadLogo, recordReel, REEL_H, REEL_W, syncVideos, type ReelAsset } from "@/lib/reelDraw";
 import { drawSlide, SLIDE_H, SLIDE_W } from "@/lib/slideDraw";
 import type { z } from "zod";
 import DictateButton from "./DictateButton";
-
-// Kroje z filmów Dragonwood. Wczytują się dopiero przy rolce.
-const montserrat = Montserrat({ subsets: ["latin", "latin-ext"], weight: "600", preload: false });
-const playfair = Playfair_Display({ subsets: ["latin", "latin-ext"], weight: "400", style: "italic", preload: false });
+import { firstMoment, loadFonts, lookOf, reelStyle } from "./reelStyle";
 
 type Added = { ok: true; name: string } | { ok: false; message: string };
 type Snapshot = Pick<ContentPost, "tytul" | "tekst" | "rolka">;
@@ -58,24 +54,12 @@ const LAYOUTS: [Effect, string][] = [
 ];
 const layoutOf = (e?: Effect): Effect => (e === "plakat" || e === "ramka" || e === "litery" ? e : "przyblizenie");
 
-const firstMoment = (sceny: Scene[], index: number) => reelLength(sceny.slice(0, index)) + Math.min(1.8, (sceny[index]?.sekundy ?? 1) * 0.6);
-
-type Look = "dragonwood" | "azzura";
-
-/** Styl jak na profilach firmy: Dragonwood spokojnie i kursywą, Azzura Group jak strona azzuragroup.com. */
-function reelStyle(look: Look): ReelStyle {
-  if (look === "dragonwood") {
-    return { big: `600 SIZE ${montserrat.style.fontFamily}`, small: `italic 400 SIZE ${playfair.style.fontFamily}`, upper: true, smallColor: "#ecd0a0", spacing: "5px", bg: "#1b1512", paper: "#efe6d8", ink: "#ecd0a0" };
-  }
-  const manrope = getComputedStyle(document.body).getPropertyValue("--font-manrope") || "sans-serif";
-  return { big: `800 SIZE ${manrope}`, small: `700 SIZE ${manrope}`, upper: false, smallColor: "#fff", spacing: "-1px", box: "#2f7bc4", bg: "#1a1a1a", paper: "#f4f4f4", ink: "#fff", tech: { accent: "#2f7bc4" } };
-}
-
 /** Post, karuzela albo rolka: podgląd z napisami, a obok treść, sceny, pliki i prośba o zmianę. */
 export default function ReelEditor({
   post: p,
   media,
   library,
+  folders,
   older,
   onBorrow,
   inFolder,
@@ -88,6 +72,8 @@ export default function ReelEditor({
   post: ContentPost;
   media: Record<string, string>;
   library: string[];
+  /** Podfoldery „Materiały”, czyli produkty. */
+  folders: Record<string, string[]>;
   /** Niewykorzystane pliki z wcześniejszych miesięcy. */
   older: { month: string; name: string; url: string }[];
   onBorrow: (file: { month: string; name: string }) => Promise<Added>;
@@ -106,9 +92,7 @@ export default function ReelEditor({
   const isReel = format === "rolka";
   const shown = visibleScenes(format, reel.sceny);
   const total = reelLength(reel.sceny);
-  // Na Instagramie decyduje profil, w innych kanałach treść posta.
-  const wood = p.kanal === "instagram" ? /dragonwood/i.test(p.konto) : /dragonwood|opalan/i.test(`${p.konto} ${p.tytul}`) || (/dragonwood/i.test(p.tekst) && !/boardex|fibrex|thermofloor/i.test(p.tekst));
-  const look: Look = wood ? "dragonwood" : "azzura";
+  const look = lookOf(p);
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const smallRef = useRef<HTMLCanvasElement | null>(null);
@@ -189,8 +173,7 @@ export default function ReelEditor({
       }
     }
     const style = reelStyle(look);
-    const letters = reel.sceny.map((s) => s.duzy + s.maly).join("") + "ąćęłńóśźżĄĆĘŁŃÓŚŹŻ";
-    Promise.all([loadLogo(), ...[style.big, style.small].map((f) => document.fonts.load(f.replace("SIZE", "80px"), letters))]).then(again, again);
+    Promise.all([loadLogo(), loadFonts(style, reel.sceny)]).then(again, again);
     again();
   }, [reel, media, draw, look]);
 
@@ -730,7 +713,7 @@ export default function ReelEditor({
             </button>
             {library.length > 0 && (
               <button type="button" className="button-secondary" aria-expanded={gallery} disabled={locked} onClick={() => setGallery(!gallery)}>
-                Z folderu miesiąca
+                Z materiałów ({library.length})
               </button>
             )}
             {older.length > 0 && (
@@ -745,17 +728,7 @@ export default function ReelEditor({
             )}
           </div>
           <p className="note">Możesz też przeciągnąć pliki z pulpitu w to okno. JPG, PNG, WebP, MP4, MOV, WebM, do 200 MB.</p>
-          {gallery && (
-            <ul className="reel-gallery">
-              {library.map((n) => (
-                <li key={n}>
-                  <button type="button" title={n} aria-label={`Wybierz ${n}`} disabled={locked || (swap === null && format !== "post" && reel.sceny.length >= MAX_SCENES)} onClick={() => insert([n])}>
-                    {isVideo(n) ? <video src={`${media[fileKey(n)]}#t=0.5`} muted playsInline preload="metadata" /> : <Thumb url={media[fileKey(n)]} />}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
+          {gallery && <Gallery library={library} folders={folders} media={media} disabled={locked || (swap === null && format !== "post" && reel.sceny.length >= MAX_SCENES)} onPick={(n) => insert([n])} />}
           {oldOnes && (
             <>
               <p className="note">Tych plików nie ma jeszcze w żadnym poście. Kliknięty plik skopiuje się do materiałów tego miesiąca.</p>
@@ -803,7 +776,49 @@ export default function ReelEditor({
   );
 }
 
-function Thumb({ url }: { url: string }) {
+const PAGE = 48;
+
+/** Wszystkie materiały: wybór produktu, szukanie po nazwie i po kilkadziesiąt zdjęć naraz. */
+function Gallery({ library, folders, media, disabled, onPick }: { library: string[]; folders: Record<string, string[]>; media: Record<string, string>; disabled: boolean; onPick: (name: string) => void }) {
+  const [folder, setFolder] = useState("");
+  const [query, setQuery] = useState("");
+  const [limit, setLimit] = useState(PAGE);
+  const names = (folder ? (folders[folder] ?? []) : library).filter((n) => fileKey(n).includes(fileKey(query.trim())));
+  return (
+    <>
+      <div className="gallery-filter">
+        {Object.keys(folders).length > 0 && (
+          <select aria-label="Produkt" value={folder} onChange={(e) => { setFolder(e.target.value); setLimit(PAGE); }}>
+            <option value="">Wszystkie materiały</option>
+            {Object.entries(folders).map(([name, files]) => (
+              <option key={name} value={name}>
+                {name} ({files.length})
+              </option>
+            ))}
+          </select>
+        )}
+        <input type="search" aria-label="Szukaj po nazwie pliku" placeholder="Szukaj po nazwie" value={query} onChange={(e) => { setQuery(e.target.value); setLimit(PAGE); }} />
+      </div>
+      <ul className="reel-gallery">
+        {names.slice(0, limit).map((n) => (
+          <li key={n}>
+            <button type="button" title={n} aria-label={`Wybierz ${n}`} disabled={disabled} onClick={() => onPick(n)}>
+              {isVideo(n) ? <video src={`${media[fileKey(n)]}#t=0.5`} muted playsInline preload="metadata" /> : <Thumb url={media[fileKey(n)]} />}
+            </button>
+          </li>
+        ))}
+      </ul>
+      {names.length === 0 && <p className="note">Nie ma takiego pliku.</p>}
+      {names.length > limit && (
+        <button type="button" className="button-secondary" onClick={() => setLimit(limit + PAGE)}>
+          Pokaż więcej (zostało {names.length - limit})
+        </button>
+      )}
+    </>
+  );
+}
+
+function Thumb({ url }: { url?: string }) {
   // eslint-disable-next-line @next/next/no-img-element
-  return <img src={url} alt="" loading="lazy" />;
+  return <img src={url?.startsWith("/api/") ? `${url}&mini=1` : url} alt="" loading="lazy" />;
 }

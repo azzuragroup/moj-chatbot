@@ -87,7 +87,7 @@ const postSchema = z.object({
   tytul: z.string().min(1).max(200),
   tekst: z.string().max(6000).default(""),
   obraz: z.string().refine(isCompanyImage, "zdjęcie musi być ze strony firmy").optional(),
-  /** Nazwy zdjęć i filmów z folderu miesiąca (same nazwy, bez ścieżek). Pokazuje je przeglądarka z wybranego folderu. */
+  /** Nazwy zdjęć i filmów z „Materiały” (same nazwy, bez ścieżek). Pokazuje je przeglądarka z wybranego folderu. */
   pliki: z.array(fileName).max(10).optional(),
   /** Rolka ułożona w Planerze: z niej powstaje gotowy film. */
   rolka: reelSchema.optional(),
@@ -204,10 +204,20 @@ export function leftoverMaterials<T extends FolderFile>(earlier: { month: string
     .map(({ month, name }) => ({ month, name }));
 }
 
+/** Pliki z „Materiały” według podfolderów, czyli produktów. Pliki luzem i gotowe grafiki pomijamy. */
+export function materialFolders(files: FolderFile[]): Record<string, string[]> {
+  const out: Record<string, string[]> = {};
+  for (const f of files) {
+    const folder = /\/Materiały\/([^/]+)\//.exec(f.webkitRelativePath.normalize("NFC"))?.[1];
+    if (folder && (isImage(f.name) || isVideo(f.name))) (out[folder] ??= []).push(f.name.normalize("NFC"));
+  }
+  return Object.fromEntries(Object.entries(out).sort(([a], [b]) => a.localeCompare(b, "pl")));
+}
+
 /** Widok miesiąca dla Planera: taki sam z folderu na komputerze i z wersji online. */
-export function describeMonth<T extends FolderFile>({ month, months, plan, files, earlier }: { month: string; months: string[]; plan: ContentPlan; files: T[]; earlier: { month: string; files: T[]; posty: ContentPost[] }[] }) {
+export function describeMonth<T extends FolderFile>({ month, months, plan, files, earlier, usedElsewhere = [] }: { month: string; months: string[]; plan: ContentPlan; files: T[]; earlier: { month: string; files: T[]; posty: ContentPost[] }[]; /** Posty z pozostałych miesięcy, gdy materiały są wspólne. */ usedElsewhere?: ContentPost[] }) {
   const there = new Set(files.map((f) => fileKey(f.name)));
-  const extra = newMaterials(files, plan.posty);
+  const extra = newMaterials(files, [...plan.posty, ...usedElsewhere]);
   return {
     ok: true as const,
     month,
@@ -216,6 +226,7 @@ export function describeMonth<T extends FolderFile>({ month, months, plan, files
     media: [...new Set(plan.posty.flatMap((p) => [...(p.pliki ?? []), ...reelFiles(p.rolka)]))].filter((n) => there.has(fileKey(n))),
     // Wszystkie zdjęcia i filmy miesiąca do wyboru w poście, najnowsze pierwsze.
     library: files.filter((f) => /\.(jpe?g|png|webp|mp4|mov|webm)$/i.test(f.name)).sort((a, b) => b.lastModified - a.lastModified).map((f) => f.name.normalize("NFC")),
+    folders: materialFolders(files),
     // Niewykorzystane zdjęcia i filmy z wcześniejszych miesięcy też są do dyspozycji.
     older: leftoverMaterials(earlier, [...plan.posty, ...earlier.flatMap((m) => m.posty)], files.map((f) => f.name)).slice(0, 200),
     fresh: { total: extra.length, names: extra.slice(0, 12).map((f) => f.name) },
@@ -282,11 +293,24 @@ export function mergePlans(base: string | undefined, local: string, cloud: strin
 /** Nazwy z macOS mogą mieć polskie litery zapisane inaczej niż w pliku planu. */
 export const fileKey = (name: string) => name.normalize("NFC").toLowerCase();
 
-/** Posty pogrupowane po dniach, w kolejności dat. */
-export function groupByDay(posts: ContentPost[]) {
-  const days = new Map<string, ContentPost[]>();
-  for (const p of sortPosts(posts)) days.set(p.data, [...(days.get(p.data) ?? []), p]);
-  return [...days.entries()].map(([data, posty]) => ({ data, posty }));
+/** Produkt z katalogu → podfolder w „Materiały”. */
+const PRODUCT_FOLDERS: [RegExp, string][] = [
+  [/boardex/, "BoardeX"],
+  [/fibrex/, "Fibrex"],
+  [/thermofloor/, "ThermoFloor"],
+  [/dragonwood/, "Dragonwood"],
+  [/betopan/, "Betopan"],
+  [/muxboard/, "Muxboard"],
+  [/vinylbond/, "Vinylbond"],
+  [/hpl/, "Płyty HPL"],
+  [/masaf/, "Poliwęglan"],
+  [/sklejka/, "Sklejka"],
+];
+
+/** Zdjęcia produktu z „Materiały”. Bez filmów i logo; produkt bez folderu: pusta lista. */
+export function productPhotos(folders: Record<string, string[]>, slug: string): string[] {
+  const folder = PRODUCT_FOLDERS.find(([re]) => re.test(slug))?.[1];
+  return (folder ? (folders[folder] ?? []) : []).filter((n) => isImage(n) && !/logo/i.test(n));
 }
 
 /** Czego brakuje, zanim post można zatwierdzić. Pusta lista = gotowy. */

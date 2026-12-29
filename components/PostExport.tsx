@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { fileKey, FORMAT_LABEL, formatOf, isVideo, visibleScenes, type ContentPost } from "@/lib/contentPlanCore";
+import { fileKey, formatOf, isVideo, visibleScenes, type ContentPost } from "@/lib/contentPlanCore";
 
 type Media = Record<string, string>;
 
@@ -43,7 +43,7 @@ function Files({ names, media, one, many, title }: { names: string[]; media: Med
 }
 
 /** Post do ręki: treść do schowka, gotowy film albo grafiki i użyte zdjęcia. Niczego nie wysyła. */
-export default function PostExport({ post: p, media }: { post: ContentPost; media: Media }) {
+export default function PostExport({ post: p, media, children }: { post: ContentPost; media: Media; /** Przycisk, który sam robi brakujące grafiki. */ children: React.ReactNode }) {
   const [note, setNote] = useState("");
   const format = formatOf(p);
   const there = (names: string[]) => [...new Set(names)].filter((n) => media[fileKey(n)]);
@@ -54,7 +54,7 @@ export default function PostExport({ post: p, media }: { post: ContentPost; medi
   async function copy() {
     try {
       await navigator.clipboard.writeText(p.tekst);
-      setNote("Skopiowano treść z hasztagami.");
+      setNote("Skopiowano opis z hasztagami.");
     } catch {
       setNote("Nie udało się skopiować. Otwórz post i zaznacz tekst ręcznie.");
     }
@@ -63,16 +63,12 @@ export default function PostExport({ post: p, media }: { post: ContentPost; medi
 
   return (
     <div className="post-export">
-      <button type="button" className="button-secondary inline-btn" disabled={!p.tekst.trim()} aria-label={`Skopiuj treść: ${p.tytul}`} onClick={copy}>
-        Skopiuj treść
+      <button type="button" className="inline-btn" disabled={!p.tekst.trim()} aria-label={`Skopiuj opis z hasztagami: ${p.tytul}`} onClick={copy}>
+        Skopiuj opis z hasztagami
       </button>
       <Files names={ready} media={media} title={p.tytul} one={format === "rolka" ? "Pobierz wideo" : "Pobierz grafikę"} many="Pobierz grafiki" />
+      {!ready.length && children}
       <Files names={photos} media={media} title={p.tytul} one={video ? "Pobierz film" : "Pobierz samo zdjęcie"} many="Pobierz same zdjęcia" />
-      {!ready.length && photos.length > 0 && (
-        <span className="plan-row-info">
-          {format === "rolka" ? "Wideo" : FORMAT_LABEL[format]} do pobrania pojawi się po kliknięciu „{format === "rolka" ? "Zrób film" : format === "post" ? "Zrób grafikę" : "Zrób grafiki"}”.
-        </span>
-      )}
       <span role="status" className="plan-row-info">
         {note}
       </span>

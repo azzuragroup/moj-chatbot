@@ -8,8 +8,8 @@ import { collectSources, stepSequence } from "./toolSequence";
 import { knowledgeSources, percent } from "./knowledgeSources";
 import { splitLinks } from "./links";
 import { friendlyError } from "./errorText";
-import { useCurrentUser } from "./CurrentUser";
 import InstagramPost, { type InstagramPostOutput } from "./InstagramPost";
+import AnswerActions from "./AnswerActions";
 import AppHeader from "./AppHeader";
 import { Mascot, MascotAvatar } from "./Mascot";
 import MarkdownText from "./MarkdownText";
@@ -81,7 +81,6 @@ export default function Chat({
   userName = null,
   onboarding = false,
 }: ChatProps) {
-  const currentUser = useCurrentUser();
   const [input, setInput] = useState("");
   const [image, setImage] = useState<FileUIPart | null>(null);
   const [imageError, setImageError] = useState("");
@@ -265,6 +264,10 @@ export default function Chat({
             <KnowledgeSourceList message={m} />
             <ModelLine message={m} previous={messages[index - 1]} />
             <StatsLine message={m} />
+            {/* Powitanie (pierwsza wiadomość) to nie odpowiedź, a przy trwającej odpowiedzi przyciski jeszcze czekają. */}
+            {m.role === "assistant" && index > 0 && !(busy && index === messages.length - 1) && answerText(m) && (
+              <AnswerActions text={answerText(m)} />
+            )}
             {m.role === "assistant" && stoppedIds.has(m.id) && (
               <div className="stopped-note">⏹ Przerwane przez użytkownika</div>
             )}
@@ -334,12 +337,9 @@ export default function Chat({
             Wiadomość
           </label>
           <div className="composer-links">
-            {/* Bazę wiedzy zmienia tylko administrator – pozostałym link prowadziłby do „Brak dostępu”. */}
-            {currentUser?.isAdmin && (
-              <a className="button-secondary inline-btn" href="/upload">
-                Baza wiedzy
-              </a>
-            )}
+            <a className="button-secondary inline-btn" href="/upload">
+              Baza wiedzy
+            </a>
             <button
               type="button"
               className="button-secondary inline-btn"
@@ -518,6 +518,13 @@ const TOOL_LABELS: Record<string, string> = {
   katalogProduktow: "📦 katalog",
   postInstagram: "📸 Instagram",
 };
+
+/** Sam tekst odpowiedzi – do przycisku „Kopiuj”. */
+const answerText = (m: UIMessage) =>
+  m.parts
+    .flatMap((p) => (p.type === "text" ? [p.text] : []))
+    .join("\n\n")
+    .trim();
 
 /** Źródła z bazy wiedzy: tytuł, podobieństwo i rozwijany dokładny tekst fragmentu. */
 function KnowledgeSourceList({ message }: { message: UIMessage }) {

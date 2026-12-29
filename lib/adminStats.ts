@@ -155,6 +155,31 @@ export async function loadAdminUsers(now: Date = new Date()): Promise<AdminUsers
   };
 }
 
+export type AnswerReport = { id: number; createdAt: string; email: string | null; opis: string };
+
+/** 50 najnowszych zgłoszeń błędnych odpowiedzi: opis wpisany przez osobę i jej e-mail z Supabase Auth. Bez treści rozmów. */
+export async function loadAnswerReports(): Promise<AnswerReport[] | null> {
+  const db = getSupabase();
+  if (!db) return null;
+  const { data, error } = await db
+    .from("answer_reports")
+    .select("id, created_at, user_id, opis")
+    .order("created_at", { ascending: false })
+    .limit(50);
+  if (error || !data) {
+    console.error("[panel] nie udało się odczytać: answer_reports", error?.code);
+    return null;
+  }
+  if (!data.length) return [];
+  const emails = new Map(((await listAccounts(db)) ?? []).map((a) => [a.id, a.email]));
+  return data.map((r) => ({
+    id: r.id as number,
+    createdAt: r.created_at as string,
+    email: emails.get(r.user_id as string) ?? null,
+    opis: String(r.opis),
+  }));
+}
+
 export type BanOutcome = { ok: true; banned: boolean; email: string | null } | { ok: false; status: number; message: string };
 
 /**

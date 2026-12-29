@@ -4,7 +4,7 @@ import { getCurrentUser } from "@/lib/supabase/server";
 import { isAdminEmail } from "@/lib/admin";
 import { looksLikeMedia, parseRange, safeMediaName } from "@/lib/contentPlanCore";
 import { mediaLink } from "@/lib/planCloud";
-import { addMedia, findMedia, planFolderEnabled } from "@/lib/planFolder";
+import { addMedia, findMedia, planFolderEnabled, thumbnail } from "@/lib/planFolder";
 
 async function denied() {
   const user = await getCurrentUser();
@@ -26,6 +26,9 @@ export async function GET(req: Request) {
   }
   const file = await findMedia(q.get("miesiac") ?? "", q.get("nazwa") ?? "");
   if (!file) return new Response("Nie ma takiego pliku.", { status: 404 });
+
+  const small = q.has("mini") && file.type.startsWith("image/") ? await thumbnail(file.full) : null;
+  if (small) return new Response(new Uint8Array(small), { headers: { "Content-Type": "image/webp", "Cache-Control": "private, max-age=86400", "X-Content-Type-Options": "nosniff" } });
 
   // Film odtwarza się i przewija w częściach (nagłówek Range).
   const range = parseRange(req.headers.get("range"), file.size);

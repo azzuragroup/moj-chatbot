@@ -4,8 +4,9 @@ import type { ReactNode } from "react";
 import AdminNav, { AdminNoAccess } from "@/components/admin/AdminNav";
 import DashboardCharts from "@/components/admin/DashboardCharts";
 import { requireAdmin } from "@/lib/adminAccess";
-import { loadAdminDashboard } from "@/lib/adminStats";
+import { loadAdminDashboard, loadAnswerReports, type AnswerReport } from "@/lib/adminStats";
 import { PERIODS, PRODUCTS_COUNTED_SINCE, parsePeriod, plural, type DashboardData, type PeriodDays } from "@/lib/adminStatsCore";
+import { formatVersion } from "@/lib/chunkingCore";
 import { loginPath } from "@/lib/authRedirect";
 import { produktPoSlugu } from "@/lib/catalogData";
 import { PRICES_CHECKED_AT } from "@/lib/modelPrices";
@@ -89,6 +90,35 @@ function ProductQuestions({ data }: { data: DashboardData }) {
   );
 }
 
+/** Zgłoszenia z przycisku „Zgłoś błąd” w czacie. Tylko opis i e-mail, bez treści rozmowy. */
+function Reports({ reports }: { reports: AnswerReport[] | null }) {
+  return (
+    <section className="admin-reports" aria-labelledby="admin-reports-title">
+      <h2 id="admin-reports-title" className="admin-chart-title">
+        Zgłoszone błędy
+      </h2>
+      {reports === null ? (
+        <p className="warning">Nie udało się wczytać zgłoszeń.</p>
+      ) : reports.length === 0 ? (
+        <p className="admin-products-empty">Nikt nie zgłosił jeszcze błędnej odpowiedzi.</p>
+      ) : (
+        <ul className="history-list">
+          {reports.map((r) => (
+            <li key={r.id} className="history-row">
+              <div className="history-item">
+                <span className="admin-report-text">{r.opis}</span>
+                <span className="history-meta">
+                  {r.email ?? "nieznane konto"} · {formatVersion(r.createdAt)}
+                </span>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
 /** Przełącznik 7 / 30 dni – zwykłe linki, więc kafelki, wykresy i tabela zmieniają się razem (liczy serwer). */
 function PeriodSwitch({ current }: { current: PeriodDays }) {
   return (
@@ -119,7 +149,7 @@ export default async function AdminDashboardPage({ searchParams }: Props) {
     return <AdminNoAccess />;
   }
 
-  const data = await loadAdminDashboard(days);
+  const [data, reports] = await Promise.all([loadAdminDashboard(days), loadAnswerReports()]);
 
   return (
     <main className="page page-wide admin-page">
@@ -232,6 +262,7 @@ export default async function AdminDashboardPage({ searchParams }: Props) {
           </details>
         </>
       )}
+      <Reports reports={reports} />
     </main>
   );
 }

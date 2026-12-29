@@ -1,4 +1,5 @@
 import { getCurrentUser, getUserDb } from "@/lib/supabase/server";
+import { isAdminEmail } from "@/lib/admin";
 import { searchKnowledgeBase } from "@/lib/knowledge";
 import { parseTriageRequest, type TriageResponse } from "@/lib/emailTriageCore";
 import { runTriage } from "@/lib/emailTriage";
@@ -40,7 +41,7 @@ export async function POST(req: Request) {
   // req.signal: gdy użytkownik zamknie stronę, wywołania modelu są przerywane.
   // Wynik to wyłącznie tekst do przeczytania – endpoint niczego nie wysyła.
   const karty = await runTriage(request.emails, { apiKey, modelId }, req.signal, {
-    search: (query, signal) => searchKnowledgeBase(db, query, signal, limit.usage),
+    search: (query, signal) => searchKnowledgeBase(db, query, signal, limit.usage, isAdminEmail(user.email)),
     usage: limit.usage,
   });
   return reply({ ok: true, karty });

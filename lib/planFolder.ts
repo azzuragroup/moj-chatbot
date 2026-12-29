@@ -16,12 +16,22 @@ const root = () => path.join(/*turbopackIgnore: true*/ homedir(), "Documents", "
 
 type DiskFile = { name: string; webkitRelativePath: string; lastModified: number; size: number; full: string };
 
-async function monthFolders() {
+/** Wspólne foldery na wszystkie miesiące. Plan ma jeden plik na miesiąc, np. „Plan/01 Styczeń 2027.json”. */
+const SHARED = ["Materiały", "Gotowe grafiki i filmy"] as const;
+
+/** Prawdziwy podfolder Azzura-Studio, bez dowiązań (nazwy z macOS mogą mieć inaczej zapisane polskie litery). */
+async function subfolder(name: string) {
   const entries = await readdir(root(), { withFileTypes: true }).catch(() => []);
-  return entries.filter((e) => e.isDirectory() && isMonthFolder(e.name)).map((e) => e.name);
+  const hit = entries.find((e) => e.isDirectory() && fileKey(e.name) === fileKey(name));
+  return hit ? path.join(/*turbopackIgnore: true*/ root(), hit.name) : null;
 }
 
-/** Pliki z folderu miesiąca. Bez dowiązań, żeby nic spoza folderu nie trafiło na stronę. */
+async function planFiles() {
+  const dir = await subfolder("Plan");
+  return dir ? (await walk(dir, "Plan", 5)).filter((f) => /\.json$/i.test(f.name) && isMonthFolder(f.name.replace(/\.json$/i, ""))) : [];
+}
+
+/** Pliki z folderu. Bez dowiązań, żeby nic spoza folderu nie trafiło na stronę. */
 async function walk(dir: string, rel: string, depth = 0): Promise<DiskFile[]> {
   if (depth > 5) return [];
   const entries = await readdir(dir, { withFileTypes: true }).catch(() => []);
@@ -40,60 +50,56 @@ async function walk(dir: string, rel: string, depth = 0): Promise<DiskFile[]> {
   return nested.flat();
 }
 
+/** Plan miesiąca i wszystkie wspólne pliki. Nieznany miesiąc: null, więc nazwa z adresu nie wyprowadzi poza Azzura-Studio. */
 export async function filesOf(month: string) {
-  // Nazwa z adresu musi być jednym z prawdziwych folderów miesiąca, więc nie da się wyjść poza Azzura-Studio.
-  const folder = (await monthFolders()).find((m) => fileKey(m) === fileKey(month));
-  return folder ? walk(path.join(/*turbopackIgnore: true*/ root(), folder), folder.normalize("NFC")) : null;
+  const plan = (await planFiles()).find((f) => fileKey(f.name) === fileKey(`${month}.json`));
+  if (!plan) return null;
+  const media = await Promise.all(SHARED.map(async (name) => ((dir) => (dir ? walk(dir, `Azzura-Studio/${name}`) : []))(await subfolder(name))));
+  return [{ ...plan, webkitRelativePath: `Azzura-Studio/Plan/${plan.name}` }, ...media.flat()];
 }
 
-/** Najnowszy plan z „Plan”: tu zapisujemy zatwierdzenia. */
-export function planFile(files: DiskFile[]) {
-  return files
-    .filter((f) => /\/Plan\/[^/]+\.json$/i.test(f.webkitRelativePath))
-    .sort((a, b) => b.lastModified - a.lastModified)[0];
-}
+/** Plik planu: tu zapisujemy zatwierdzenia. */
+export const planFile = (files: DiskFile[]) => files.find((f) => /\/Plan\/[^/]+\.json$/i.test(f.webkitRelativePath));
 
 /** Miesiące, które mają plan, po kolei. */
-export async function planMonths(names?: string[]) {
-  names ??= await monthFolders();
-  return (
-    await Promise.all(names.map(async (m) => ({ m: m.normalize("NFC"), has: Boolean(planFile(await walk(path.join(/*turbopackIgnore: true*/ root(), m, "Plan"), `${m}/Plan`))) })))
-  )
-    .filter((x) => x.has)
-    .map((x) => x.m)
-    .sort((a, b) => a.slice(-4).localeCompare(b.slice(-4)) || a.localeCompare(b));
+export async function planMonths() {
+  return (await planFiles()).map((f) => f.name.normalize("NFC").replace(/\.json$/i, "")).sort((a, b) => monthKey(a).localeCompare(monthKey(b)));
 }
 
+const readPlan = async (file: DiskFile) => (file.size > MAX_PLAN_BYTES ? { ok: false as const, message: "Plik planu jest za duży." } : parseContentPlan(await readFile(file.full, "utf8")));
+
 export async function loadMonth(wanted: string | null) {
-  const names = await monthFolders();
-  const months = await planMonths(names);
+  const months = await planMonths();
   const month = wanted && months.includes(wanted.normalize("NFC")) ? wanted.normalize("NFC") : pickMonth(months, new Date());
-  if (!month) return { ok: false as const, message: "W folderze Dokumenty / Azzura-Studio nie ma jeszcze żadnego planu." };
+  if (!month) return { ok: false as const, message: "W folderze Dokumenty / Azzura-Studio / Plan nie ma jeszcze żadnego planu." };
   const files = (await filesOf(month)) ?? [];
   const file = planFile(files);
   if (!file) return { ok: false as const, message: "W tym miesiącu nie ma jeszcze planu." };
-  if ((await stat(file.full)).size > MAX_PLAN_BYTES) return { ok: false as const, message: "Plik planu jest za duży." };
-  const parsed = parseContentPlan(await readFile(file.full, "utf8"));
+  const parsed = await readPlan(file);
   if (!parsed.ok) return parsed;
-  const before = names.map((m) => m.normalize("NFC")).filter((m) => monthKey(m) < monthKey(month));
-  const earlier = await Promise.all(
-    before.map(async (m) => {
-      const old = (await filesOf(m)) ?? [];
-      const saved = planFile(old);
-      const plan = saved && saved.size <= MAX_PLAN_BYTES ? parseContentPlan(await readFile(saved.full, "utf8").catch(() => "")) : null;
-      return { month: m, files: old, posty: plan?.ok ? plan.plan.posty : [] };
-    }),
-  );
-  return { ...describeMonth({ month, months, plan: parsed.plan, files, earlier }), online: false };
+  // Zdjęcie użyte w innym miesiącu nie jest już „niewykorzystane”.
+  const others = await Promise.all((await planFiles()).filter((f) => f.full !== file.full).map((f) => readPlan(f).catch(() => null)));
+  const usedElsewhere = others.flatMap((p) => (p?.ok ? p.plan.posty : []));
+  return { ...describeMonth({ month, months, plan: parsed.plan, files, earlier: [], usedElsewhere }), online: false };
 }
 
-/** Zdjęcie albo film z folderu miesiąca, po samej nazwie. */
+/** Zdjęcie albo film ze wspólnych folderów, po samej nazwie. */
 export async function findMedia(month: string, name: string) {
   const type = MEDIA_TYPES[path.extname(name).toLowerCase()];
   if (!type) return null;
   const files = (await filesOf(month)) ?? [];
   const hit = files.find((f) => fileKey(f.name) === fileKey(name));
   return hit ? { full: hit.full, type, size: (await stat(hit.full)).size } : null;
+}
+
+/** Mała wersja zdjęcia do list i galerii. Gdy się nie uda: null i idzie oryginał. */
+export async function thumbnail(full: string) {
+  try {
+    const { default: sharp } = await import("sharp");
+    return await sharp(full).rotate().resize(320, 320, { fit: "inside", withoutEnlargement: true }).webp({ quality: 72 }).toBuffer();
+  } catch {
+    return null;
+  }
 }
 
 // Zapisy jeden po drugim, żeby dwa szybkie kliknięcia nie nadpisały się nawzajem.
@@ -152,20 +158,16 @@ async function toMp4(input: string, output: string) {
 }
 
 /**
- * Nowy plik w folderze miesiąca: zdjęcie albo film z komputera („Materiały”) lub gotowa rolka albo plansza („Gotowe grafiki i filmy”).
+ * Nowy plik we wspólnym folderze: zdjęcie albo film z komputera („Materiały”) lub gotowa rolka albo plansza („Gotowe grafiki i filmy”).
  * Niczego nie nadpisuje – zajęta nazwa dostaje numer.
  */
 export function addMedia(month: string, kind: "material" | "rolka" | "grafika", name: string, data: Uint8Array) {
   const job = queue.then(async () => {
     const files = await filesOf(month);
-    const folder = (await monthFolders()).find((m) => fileKey(m) === fileKey(month));
-    if (!files || !folder) return { ok: false as const, message: "Nie ma folderu tego miesiąca." };
-    const base = path.join(/*turbopackIgnore: true*/ root(), folder);
+    if (!files) return { ok: false as const, message: "Nie ma planu tego miesiąca." };
     const wanted = kind === "material" ? "Materiały" : "Gotowe grafiki i filmy";
-    // Tylko prawdziwy folder, bez dowiązań (nazwy z macOS mogą mieć inaczej zapisane polskie litery).
-    const sub = (await readdir(base, { withFileTypes: true })).find((e) => e.isDirectory() && fileKey(e.name) === fileKey(wanted));
-    if (!sub) return { ok: false as const, message: `W folderze miesiąca brakuje folderu „${wanted}”.` };
-    const dir = path.join(base, sub.name);
+    const dir = await subfolder(wanted);
+    if (!dir) return { ok: false as const, message: `W Azzura-Studio brakuje folderu „${wanted}”.` };
     const tmp = path.join(dir, `.zapis-${process.pid}.tmp`);
     const mp4 = path.join(dir, `.zapis-${process.pid}.mp4`);
     try {

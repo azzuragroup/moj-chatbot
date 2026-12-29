@@ -1,7 +1,7 @@
 // Testy planu treści z folderu: sprawdzenie pliku, kolejność, blokada zatwierdzenia. Bez sieci.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { addPost, effectsFor, cloudFileName, cloudKey, formatOf, leftoverMaterials, mergePlans, reelFiles, suggestFormat, visibleScenes, mixEffects, monthKey, newPostSchema, removePost, applyScenes, changesSchema, freeName, initialReel, joinHashtags, looksLikeMedia, reelLength, safeMediaName, sceneAt, splitHashtags, tidyHashtags, fileKey, findPlanFile, groupByDay, isMonthFolder, mergeApprovals, newMaterials, parseRange, pickMonth, parseContentPlan, postProblems, postStatus } from "../lib/contentPlanCore.ts";
+import { addPost, effectsFor, cloudFileName, cloudKey, formatOf, leftoverMaterials, mergePlans, reelFiles, suggestFormat, visibleScenes, mixEffects, monthKey, newPostSchema, removePost, applyScenes, changesSchema, freeName, initialReel, joinHashtags, looksLikeMedia, reelLength, safeMediaName, sceneAt, splitHashtags, tidyHashtags, fileKey, findPlanFile, productPhotos, materialFolders, isMonthFolder, mergeApprovals, newMaterials, parseRange, pickMonth, parseContentPlan, postProblems, postStatus } from "../lib/contentPlanCore.ts";
 
 const post = (x = {}) => ({ id: "1", data: "2027-01-05", godzina: "08:00", kanal: "linkedin", konto: "Azzura Group", tytul: "T", tekst: "Tekst", pliki: ["a.jpg"], ...x });
 const parse = (...posty) => parseContentPlan(JSON.stringify({ nazwa: "Plan", posty }));
@@ -11,7 +11,6 @@ test("poprawny plan: posty po dacie i godzinie, domyślnie niezatwierdzone", () 
   assert.ok(r.ok);
   assert.deepEqual(r.plan.posty.map((p) => p.id), ["a", "c", "b"]);
   assert.ok(r.plan.posty.every((p) => p.zatwierdzony === false));
-  assert.deepEqual(groupByDay(r.plan.posty).map((d) => [d.data, d.posty.length]), [["2027-01-05", 2], ["2027-01-06", 1]]);
 });
 
 test("zły plik: komunikat zamiast wyjątku", () => {
@@ -243,4 +242,13 @@ test("synchronizacja: zmiany z obu stron się łączą, a konflikt wygrywa kompu
   assert.deepEqual(ids(mergePlans(base, base, plan(a))), [["a", a.tekst]]);
   const spor = mergePlans(base, plan({ ...a, tekst: "komputer" }, b), plan({ ...a, tekst: "online" }, b));
   assert.deepEqual([ids(spor)[0][1], spor.conflicts], ["komputer", ["a"]]);
+});
+
+test("wspólne materiały: podfoldery produktów i zdjęcie do szkicu", () => {
+  const at = (p) => ({ name: p.split("/").pop(), webkitRelativePath: `Azzura-Studio/${p}`, lastModified: 1 });
+  const folders = materialFolders(["Materiały/BoardeX/tir.jpg", "Materiały/BoardeX/boardex-logo.jpg", "Materiały/BoardeX/film.mp4", "Materiały/Dragonwood/Kolory/teak.png", "Materiały/luzem.jpg", "Materiały/BoardeX/a.heic", "Gotowe grafiki i filmy/x.jpg"].map(at));
+  assert.deepEqual(folders, { BoardeX: ["tir.jpg", "boardex-logo.jpg", "film.mp4"], Dragonwood: ["teak.png"] });
+  assert.deepEqual(productPhotos(folders, "plyta-boardex"), ["tir.jpg"]);
+  assert.deepEqual(productPhotos(folders, "dragonwood"), ["teak.png"]);
+  assert.deepEqual(productPhotos(folders, "handymate"), []);
 });

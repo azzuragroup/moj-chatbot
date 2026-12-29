@@ -3,6 +3,8 @@
 import { useState } from "react";
 import AppHeader from "./AppHeader";
 import ContentPlan from "./ContentPlan";
+import DraftPreview from "./DraftPreview";
+import { productPhotos } from "@/lib/contentPlanCore";
 import type { PlannerPlan, ProductCard } from "@/lib/planner";
 import type { PlannedPost, PlannedWeek } from "@/lib/plannerCore";
 
@@ -10,7 +12,6 @@ type Draft = { data: string; linkedin: string; instagram: string; tiktok: string
 type Status = "ok" | "loading" | "missing";
 
 const STATUS_LABEL: Record<Status, string> = { ok: "OK", loading: "Ładuję…", missing: "Brak danych" };
-const DRAFT_LABEL = { linkedin: "Szkic LinkedIn", instagram: "Szkic Instagram", tiktok: "Scenariusz TikTok" } as const;
 const DAY_HEADERS = ["Pn", "Wt", "Śr", "Cz", "Pt", "So", "Nd"];
 
 const clock = (iso: string) =>
@@ -50,24 +51,6 @@ function WeekStrip({ week, month }: { week: PlannedWeek; month: string }) {
   );
 }
 
-function CopyButton({ text }: { text: string }) {
-  const [copied, setCopied] = useState(false);
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    } catch {
-      setCopied(false);
-    }
-  }
-  return (
-    <button type="button" className="button-secondary inline-btn" onClick={copy}>
-      {copied ? "Skopiowano ✓" : "Kopiuj"}
-    </button>
-  );
-}
-
 export default function SocialPlanner() {
   const [month, setMonth] = useState(currentMonth);
   const [plan, setPlan] = useState<PlannerPlan | null>(null);
@@ -78,6 +61,8 @@ export default function SocialPlanner() {
   const [productLoading, setProductLoading] = useState<Record<string, boolean>>({});
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
   const [weekLoading, setWeekLoading] = useState<Record<number, boolean>>({});
+  // Zdjęcia z „Materiały” do podglądu szkiców. Bez dostępu do folderu lista jest pusta.
+  const [photos, setPhotos] = useState<{ month: string; folders: Record<string, string[]> } | null>(null);
   const [weekError, setWeekError] = useState<Record<number, string>>({});
 
   async function post(body: unknown) {
@@ -139,11 +124,26 @@ export default function SocialPlanner() {
     }
   }
 
+  async function loadPhotos() {
+    if (photos) return;
+    try {
+      const res = await fetch("/api/planer/folder");
+      const reply = res.ok ? await res.json() : null;
+      if (reply?.ok) setPhotos({ month: reply.month, folders: reply.folders });
+    } catch {
+      // Szkic działa też bez zdjęcia.
+    }
+  }
+
+  const photosOf = (slug: string) =>
+    photos ? productPhotos(photos.folders, slug).map((name) => ({ name, url: `/api/planer/folder/plik?miesiac=${encodeURIComponent(photos.month)}&nazwa=${encodeURIComponent(name)}` })) : [];
+
   async function draftWeek(week: PlannedWeek) {
     const posts = week.posty.filter((p) => products[p.data]).map((p) => ({ data: p.data, slug: products[p.data].slug }));
     if (posts.length === 0 || weekLoading[week.nr]) return;
     setWeekLoading((s) => ({ ...s, [week.nr]: true }));
     setWeekError((s) => ({ ...s, [week.nr]: "" }));
+    loadPhotos();
     try {
       const data = await post({ mode: "tydzien", posty: posts });
       setDrafts((s) => {
@@ -287,15 +287,14 @@ export default function SocialPlanner() {
 
                       {draft ? (
                         <>
-                          {(["linkedin", "instagram", "tiktok"] as const).map((kind) => (
-                            <div key={kind} className="planner-draft">
-                              <div className="planner-draft-head">
-                                <span className="planner-label">{DRAFT_LABEL[kind]}</span>
-                                <CopyButton text={draft[kind]} />
-                              </div>
-                              <pre>{draft[kind]}</pre>
-                            </div>
-                          ))}
+                          <DraftPreview
+                            texts={draft}
+                            wood={product?.slug === "dragonwood"}
+                            kiedy={longDate(p.data)}
+                            nazwa={product?.nazwa ?? "wpis"}
+                            photos={product ? photosOf(product.slug) : []}
+                            start={Number(p.data.slice(8))}
+                          />
                           {draft.uwagi.map((u) => (
                             <p key={u} className="warning" style={{ margin: 0 }}>
                               {u}
@@ -304,7 +303,7 @@ export default function SocialPlanner() {
                         </>
                       ) : (
                         <p className="note">
-                          {weekLoading[week.nr] ? "Ładuję szkice…" : "Szkice pojawią się po kliknięciu „Rozpisz tydzień”."}
+                          {weekLoading[week.nr] ? "Ładuję szkice…" : "Podgląd wpisu pojawi się po kliknięciu „Rozpisz tydzień”."}
                         </p>
                       )}
 

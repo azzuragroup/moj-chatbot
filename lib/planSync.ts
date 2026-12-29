@@ -2,17 +2,18 @@
 import "server-only";
 import { readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { fileKey, MAX_CLOUD_FILE, mergePlans, MEDIA_TYPES } from "./contentPlanCore";
+import { fileKey, MAX_CLOUD_FILE, mergePlans, MEDIA_TYPES, monthKey, parseContentPlan, reelFiles } from "./contentPlanCore";
 import { CLOUD_FOLDERS, getCloudFile, listCloudFiles, putCloudFile, readCloudPlan, writeCloudPlan, type CloudFolder } from "./planCloud";
 import { addMedia, editPlanFile, filesOf, planFile, planMonths } from "./planFolder";
 
 /** Co było takie samo po obu stronach przy ostatniej synchronizacji. Ukryty plik w folderze „Plan”. */
 type State = { plan?: string; pliki: string[] };
-const STATE = ".synchronizacja.json";
+const stateFile = (month: string) => `.synchronizacja-${monthKey(month)}.json`;
 const BATCH = 6;
 
 /**
  * Jeden krok synchronizacji: najwyżej kilka plików, żeby strona mogła pokazywać postęp.
+ * Do internetu idą tylko pliki użyte w planie miesiąca, a nie cały wspólny folder „Materiały”.
  * Pliki tylko dochodzą, nic nie znika po żadnej stronie. Plan łączymy post po poście na samym końcu.
  */
 export async function syncStep() {
@@ -22,7 +23,7 @@ export async function syncStep() {
     const files = (await filesOf(month)) ?? [];
     const plan = planFile(files);
     if (!plan) continue;
-    const statePath = path.join(path.dirname(plan.full), STATE);
+    const statePath = path.join(path.dirname(plan.full), stateFile(month.normalize("NFC")));
     const state: State = await readFile(statePath, "utf8").then(JSON.parse).catch(() => ({ pliki: [] }));
     const known = new Set(state.pliki);
     const save = async () => {
@@ -35,10 +36,14 @@ export async function syncStep() {
       const folder = (Object.keys(CLOUD_FOLDERS) as CloudFolder[]).find((k) => f.webkitRelativePath.normalize("NFC").includes(`/${CLOUD_FOLDERS[k]}/`));
       return folder && MEDIA_TYPES[path.extname(f.name).toLowerCase()] ? [{ ...f, folder }] : [];
     });
+    const parsed = parseContentPlan(await readFile(plan.full, "utf8"));
+    if (!parsed.ok) throw new Error(parsed.message);
+    const used = new Set(parsed.plan.posty.flatMap((p) => [...(p.pliki ?? []), ...reelFiles(p.rolka)]).map(fileKey));
     const online = await listCloudFiles(month.normalize("NFC"));
     const cloudBy = new Map(online.map((f) => [fileKey(f.name), f]));
     const localBy = new Map(local.map((f) => [fileKey(f.name), f]));
     const up = [...localBy.values()].filter((f) => {
+      if (!used.has(fileKey(f.name))) return false;
       const c = cloudBy.get(fileKey(f.name));
       if (f.size > MAX_CLOUD_FILE) {
         if (!c) tooBig.push(f.name);

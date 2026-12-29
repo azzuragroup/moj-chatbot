@@ -35,12 +35,16 @@ test("wspólny dokument: odczyt dla zalogowanych, a znacznika nie da się ustawi
   assert.match(sql, /for select to authenticated\s+using \(wspolny\)/);
   assert.match(sql, /with check \(\(select auth\.uid\(\)\) = user_id and wspolny = false\)/);
   // Znacznik ustawia jedno miejsce w kodzie, a endpoint wcześniej sprawdza administratora.
-  assert.equal([...code.matchAll(/wspolny: true/g)].length, 1);
+  assert.equal([...code.matchAll(/update\(\{ wspolny/g)].length, 1);
   const upload = readFileSync(new URL("app/api/upload/route.ts", root), "utf8");
-  assert.ok(upload.indexOf("isAdminEmail(user.email)") < upload.indexOf("await shareDocument("));
+  assert.match(upload, /const admin = isAdminEmail\(user\.email\);/);
+  assert.match(upload, /result\.ok && admin && \(shared \|\| isSharedTitle\(result\.title\)\) && !\(await shareDocument\(/);
+  assert.match(upload, /if \(!admin && shared\)/);
+  const documents = readFileSync(new URL("app/api/documents/route.ts", root), "utf8");
+  assert.ok(documents.indexOf("isAdminEmail(user.email)") < documents.indexOf("await shareDocument("));
 });
 
-test("wspólne są tylko karty techniczne", () => {
+test("karta techniczna jest zawsze wspólna", () => {
   assert.equal(isSharedTitle("Karta techniczna: BoardeX"), true);
   assert.equal(isSharedTitle(" karta techniczna: HPL"), true);
   for (const t of ["Cennik 2026", "Karta techniczna:", "Moja karta techniczna: X"]) assert.equal(isSharedTitle(t), false, t);

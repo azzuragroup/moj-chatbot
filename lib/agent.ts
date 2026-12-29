@@ -46,6 +46,7 @@ import { webSearchTool } from "./model";
 import { completeSentences, endsWithSentence } from "./travelHelpers";
 import { cleanTitle, messageToText } from "./chatPersistence";
 import { createZapiszProfilTool, loadProfile } from "./profile";
+import { isAdminEmail } from "./admin";
 import { createSearchKnowledgeTool, offerKnowledge } from "./knowledge";
 import { WELCOME_MESSAGE_ID, greetingName, hasWelcome, needsOnboarding, onboardingInstruction, profileForPrompt, welcomeText } from "./profileCore";
 import type { UserDb } from "./supabase/server";
@@ -134,7 +135,7 @@ export async function runChat(
     notatki: createNotesTool(db, notesForbidden),
     sprawdzFirme,
     zapiszProfil: createZapiszProfilTool(db, () => void blocked("profil: znacznik albo fragment instrukcji agenta")),
-    searchKnowledge: createSearchKnowledgeTool(db, usage ?? undefined),
+    searchKnowledge: createSearchKnowledgeTool(db, usage ?? undefined, isAdminEmail(userEmail)),
     katalogProduktow: createCatalogTool(() => {
       catalogChecked = true;
     }),
@@ -241,7 +242,7 @@ export async function runChat(
       // Filtr wyjścia: cała odpowiedź jest zbierana i sprawdzana, zanim trafi do przeglądarki
       // i do historii w bazie (bez pisania na żywo – świadoma decyzja). Obietnicę rabatu
       // albo darmowej dostawy porównujemy z bazą wiedzy tej osoby.
-      stream: holdAndCheck(result.stream, { knowledge: () => offerKnowledge(db), onBlocked: blocked }),
+      stream: holdAndCheck(result.stream, { knowledge: () => offerKnowledge(db, isAdminEmail(userEmail)), onBlocked: blocked }),
       sendSources: true,
       // Na końcu: czas pobrania źródeł i model, który faktycznie odpowiedział
       // (pole "model" z odpowiedzi API, przekazane przez SDK w finish-step).

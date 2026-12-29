@@ -1,4 +1,5 @@
 import { getCurrentUser, getUserDb } from "@/lib/supabase/server";
+import { isAdminEmail } from "@/lib/admin";
 import { searchKnowledgeBase } from "@/lib/knowledge";
 import { findMission, parseMissionRequest, type MissionResponse } from "@/lib/missionsCore";
 import { listMissionRuns, saveMissionRun } from "@/lib/missionRuns";
@@ -42,7 +43,7 @@ export async function POST(req: Request) {
     // Ta sama funkcja co narzędzie searchKnowledge w czacie; używana przy produktach z oferty Azzura Group.
     const db = await getUserDb();
     const { status, body: result } = await runMission(request.mission, request.pola, { apiKey, modelId }, req.signal, {
-      search: (query, signal) => searchKnowledgeBase(db, query, signal, limit.usage),
+      search: (query, signal) => searchKnowledgeBase(db, query, signal, limit.usage, isAdminEmail(user.email)),
       usage: limit.usage,
     });
     // Misje z zapisem (np. „Notatki ze spotkania”): wynik do mission_runs klientem zalogowanej osoby.

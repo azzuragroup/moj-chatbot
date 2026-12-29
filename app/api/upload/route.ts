@@ -1,8 +1,8 @@
 import { z } from "zod";
 import { getCurrentUser, getUserDb } from "@/lib/supabase/server";
-import { MAX_CONTENT, MAX_TITLE, SPLIT_MODES, isSharedTitle } from "@/lib/chunkingCore";
+import { MAX_CONTENT, MAX_OWN_DOCUMENTS, MAX_TITLE, SPLIT_MODES, isSharedTitle } from "@/lib/chunkingCore";
 import { importDocument, shareDocument } from "@/lib/knowledge";
-import { isAdminEmail, NO_ACCESS } from "@/lib/admin";
+import { isAdminEmail } from "@/lib/admin";
 import { DOCUMENT_BLOCKED_HINT, documentBlocked, findBlockedPhrase, findDocumentProblem } from "@/lib/blockedPhrases";
 import { checkRateLimit, limitJsonResponse } from "@/lib/rateLimit";
 import { logSecurityEvent } from "@/lib/securityEvents";
@@ -20,6 +20,8 @@ const requestSchema = z.strictObject({
     .max(MAX_CONTENT, `Treść może mieć najwyżej ${MAX_CONTENT.toLocaleString("pl-PL")} znaków.`),
   replace: z.boolean().default(false),
   mode: z.enum(SPLIT_MODES).default("akapity"),
+  /** „Dla wszystkich” – działa tylko u administratora. */
+  shared: z.boolean().default(false),
 });
 
 /**
@@ -32,11 +34,9 @@ export async function POST(req: Request) {
   if (!user) {
     return new Response("Brak dostępu. Zaloguj się.", { status: 401 });
   }
-  // Dokumenty dodaje tylko administrator (ADMIN_EMAILS) – e-mail z zweryfikowanej sesji, nie z formularza.
-  if (!isAdminEmail(user.email)) {
-    await logSecurityEvent(user, "brak dostępu", "dodawanie dokumentu bez uprawnień administratora (/api/upload)");
-    return Response.json({ ok: false, message: NO_ACCESS, hint: "Poproś administratora o dodanie dokumentu." }, { status: 403 });
-  }
+  // Własne dokumenty dodaje każda zalogowana osoba, a wspólne tylko administrator (ADMIN_EMAILS) –
+  // e-mail z zweryfikowanej sesji, nie z formularza.
+  const admin = isAdminEmail(user.email);
   // Limit wywołań (embeddingi to płatna usługa): przed walidacją – odrzucony dokument też zużywa limit.
   const limit = await checkRateLimit(user, "/api/upload", process.env.OPENROUTER_EMBEDDING_MODEL);
   if (!limit.ok) return limitJsonResponse(limit, { hint: "Limit liczy się dla wszystkich funkcji asystenta razem." });
@@ -50,6 +50,17 @@ export async function POST(req: Request) {
   const parsed = requestSchema.safeParse(json);
   if (!parsed.success) {
     return Response.json({ ok: false, message: parsed.error.issues[0]?.message ?? "Nieprawidłowe dane." }, { status: 400 });
+  }
+  const { shared, ...input } = parsed.data;
+  if (!admin && shared) {
+    await logSecurityEvent(user, "brak dostępu", "dodawanie wspólnego dokumentu bez uprawnień administratora (/api/upload)");
+    return Response.json({ ok: false, message: "Dokument dla wszystkich może dodać tylko administrator." }, { status: 403 });
+  }
+  if (!admin && isSharedTitle(input.title)) {
+    return Response.json(
+      { ok: false, message: "Tytuł „Karta techniczna: …” jest dla kart dodanych przez administratora.", hint: "Zmień tytuł, np. na „Moje notatki: BoardeX”." },
+      { status: 400 },
+    );
   }
   // Walidacja treści: dokument ze zwrotem z listy albo z poleceniem dla asystenta AI nie jest zapisywany.
   const problem = findDocumentProblem(`${parsed.data.title}\n${parsed.data.content}`);
@@ -72,13 +83,15 @@ export async function POST(req: Request) {
     async start(controller) {
       const send = (obj: unknown) => controller.enqueue(encoder.encode(JSON.stringify(obj) + "\n"));
       try {
-        const result = await importDocument(db, { ...parsed.data, userId: user.id }, (stage) => send({ stage }), limit.usage);
-        // Karta techniczna jest wspólna. Administratora sprawdziliśmy na początku tego endpointu.
-        if (result.ok && isSharedTitle(result.title) && !(await shareDocument(result.id, user.id))) {
-          result.warning = [result.warning, "Dokument jest zapisany, ale na razie widzisz go tylko Ty. Dodaj go ponownie za chwilę."]
+        const result = await importDocument(db, { ...input, userId: user.id, maxDocuments: admin ? undefined : MAX_OWN_DOCUMENTS }, (stage) => send({ stage }), limit.usage);
+        // Wspólny dokument i karta techniczna: tylko u administratora.
+        if (result.ok && admin && (shared || isSharedTitle(result.title)) && !(await shareDocument(result.id, user.id, true))) {
+          result.warning = [result.warning, "Dokument jest zapisany, ale na razie widzisz go tylko Ty. Kliknij „Udostępnij wszystkim” na liście poniżej."]
             .filter(Boolean)
             .join(" ");
         }
+        // Podpowiedzi o konfiguracji serwera są dla administratora, nie dla pozostałych osób.
+        if (!result.ok && !admin && result.stage === "embed") result.hint = "Spróbuj ponownie za chwilę. Jeśli to się powtarza, napisz do administratora.";
         send(result);
       } catch (err) {
         console.error("[baza wiedzy] nieoczekiwany błąd importu", err instanceof Error ? err.name : "");

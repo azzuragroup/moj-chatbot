@@ -94,7 +94,7 @@ export type ImportStage = "split" | "embed" | "save";
 
 export const STAGE_LABELS: Record<ImportStage, { progress: string; name: string }> = {
   split: { progress: "Dzielę tekst…", name: "dzielenie tekstu" },
-  embed: { progress: "Tworzę embeddingi…", name: "tworzenie embeddingów" },
+  embed: { progress: "Przygotowuję do wyszukiwania…", name: "tworzenie embeddingów" },
   save: { progress: "Zapisuję…", name: "zapis w bazie" },
 };
 
@@ -118,12 +118,26 @@ export function embeddingFailure(status: number | undefined, errorName?: string)
   }
 }
 
-/** Ten sam tytuł = ta sama nazwa źródła (bez różnicy wielkości liter i odstępów). */
-/** Karty techniczne są wspólne: czyta je każda zalogowana osoba. Pozostałe dokumenty widzi tylko ich autor. */
+/** Karta techniczna dodana przez administratora jest zawsze wspólna. Inny dokument staje się wspólny, gdy administrator tak wybierze. */
 export function isSharedTitle(title: string): boolean {
   return /^karta techniczna:\s*\S/i.test(title.trim());
 }
 
+/** Ile własnych dokumentów może mieć osoba, która nie jest administratorem. */
+export const MAX_OWN_DOCUMENTS = 50;
+
+const OFFER_TEXT =
+  /rabat|zni[żz]k|upust|obni[żz]k|promocj|(darmow|bezp[łl]atn|gratis)[^.\n]{0,40}(dostaw|transport|wysy[łl]k)|(dostaw|transport|wysy[łl]k)[^.\n]{0,40}(darmow|bezp[łl]atn|gratis)|\d\s*((z[łl]|pln|eur|euro|usd)(?!\p{L})|€|\$)|(€|\$)\s*\d/iu;
+
+/**
+ * Fragment z ceną, rabatem albo darmową dostawą. Takie dane bierzemy tylko z dokumentów administratora:
+ * w prywatnym dokumencie innej osoby nie mogą stać się podstawą odpowiedzi.
+ */
+export function isOfferText(text: string): boolean {
+  return OFFER_TEXT.test(text);
+}
+
+/** Ten sam tytuł = ta sama nazwa źródła (bez różnicy wielkości liter i odstępów). */
 export function sameTitle(a: string, b: string) {
   const norm = (s: string) => s.replace(/\s+/g, " ").trim().toLocaleLowerCase("pl-PL");
   return norm(a) === norm(b);
@@ -154,7 +168,7 @@ export const SEARCH_RESULTS = 3;
  */
 export const MIN_SIMILARITY = 0.5;
 
-type MatchRow = { title?: unknown; content?: unknown; similarity?: unknown };
+type MatchRow = { title?: unknown; content?: unknown; similarity?: unknown; wlasny?: boolean };
 
 /**
  * Wiersze z funkcji match_chunks → wynik narzędzia searchKnowledge:
@@ -169,6 +183,7 @@ export function toSearchResults(rows: MatchRow[] | null | undefined, minSimilari
       tytul: String(r.title ?? ""),
       tresc: String(r.content ?? ""),
       podobienstwo: Math.round((r.similarity as number) * 1000) / 1000,
+      ...(r.wlasny === undefined ? {} : { wlasny: r.wlasny }),
     }));
 }
 

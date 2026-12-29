@@ -6,6 +6,7 @@ import {
   MAX_TITLE,
   STAGE_LABELS,
   chunksLabel,
+  isSharedTitle,
   documentFromFile,
   formatVersion,
   sameTitle,
@@ -16,7 +17,7 @@ import {
 } from "@/lib/chunkingCore";
 
 /** Dokument na liście: tytuł = źródło, version = data dodania (sformatowana). */
-export type DocumentItem = { id: number; title: string; version: string; chunks: number };
+export type DocumentItem = { id: number; title: string; version: string; chunks: number; own: boolean; shared: boolean };
 
 type Message = { kind: "ok" | "warning" | "error"; text: string; hint?: string };
 type Result =
@@ -26,7 +27,7 @@ type Result =
 const STAGES: ImportStage[] = ["split", "embed", "save"];
 
 /** Formularz dodawania dokumentu do bazy wiedzy + lista dokumentów w bazie. */
-export default function UploadForm({ initialDocuments }: { initialDocuments: DocumentItem[] }) {
+export default function UploadForm({ initialDocuments, isAdmin }: { initialDocuments: DocumentItem[]; isAdmin: boolean }) {
   const [title, setTitle] = useState("");
   const [content, setContent] = useState("");
   const [mode, setMode] = useState<SplitMode>("akapity");
@@ -38,7 +39,12 @@ export default function UploadForm({ initialDocuments }: { initialDocuments: Doc
   };
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<Message | null>(null);
-  const [documents, setDocuments] = useState(initialDocuments);
+  const [allDocuments, setDocuments] = useState(initialDocuments);
+  const [forAll, setForAll] = useState(false);
+  // Zastąpić i usunąć można tylko własny dokument.
+  const documents = allDocuments.filter((d) => d.own);
+  const shared = allDocuments.filter((d) => d.shared);
+  const own = documents.filter((d) => !d.shared);
   const [deleting, setDeleting] = useState<number | null>(null);
   const [listError, setListError] = useState("");
   const [files, setFiles] = useState<{ title: string; content: string }[]>([]);
@@ -50,11 +56,13 @@ export default function UploadForm({ initialDocuments }: { initialDocuments: Doc
       const data = await res.json().catch(() => null);
       if (!data?.ok) throw new Error();
       setDocuments(
-        (data.documents as { id: number; title: string; createdAt: string; chunks: number }[]).map((d) => ({
+        (data.documents as { id: number; title: string; createdAt: string; chunks: number; own: boolean; shared: boolean }[]).map((d) => ({
           id: d.id,
           title: d.title,
           version: formatVersion(d.createdAt),
           chunks: d.chunks,
+          own: d.own,
+          shared: d.shared,
         })),
       );
       setListError("");
@@ -68,7 +76,7 @@ export default function UploadForm({ initialDocuments }: { initialDocuments: Doc
     const res = await fetch("/api/upload", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ title: t, content: c, replace, mode: split }),
+      body: JSON.stringify({ title: t, content: c, replace, mode: split, shared: isAdmin && forAll }),
     });
     if (res.status === 401) return { ok: false, message: "Sesja wygasła.", hint: "Odśwież stronę i zaloguj się ponownie." };
     if (!res.ok || !res.body) {
@@ -139,7 +147,7 @@ export default function UploadForm({ initialDocuments }: { initialDocuments: Doc
 
       const parts = [`Zapisano dokument „${result.title}”: ${chunksLabel(result.chunks)}.`];
       if (result.replaced > 0) parts.push("Poprzednia wersja została zastąpiona.");
-      if (result.uzupelniono > 0) parts.push(`Uzupełniono też embeddingi ${result.uzupelniono} starszych fragmentów.`);
+      if (result.uzupelniono > 0) parts.push(`Uzupełniono też ${result.uzupelniono} starszych fragmentów.`);
       if (result.nieUzupelniono > 0)
         parts.push(`Nie udało się uzupełnić ${result.nieUzupelniono} starszych fragmentów – spróbujemy przy następnym imporcie.`);
       if (result.warning) parts.push(result.warning);
@@ -226,7 +234,8 @@ export default function UploadForm({ initialDocuments }: { initialDocuments: Doc
   function confirmReplace(d: DocumentItem) {
     return window.confirm(
       `Dokument „${d.title}” już jest w bazie (wersja z ${d.version}, ${chunksLabel(d.chunks)}).\n\n` +
-        "Zastąpić go nową wersją? Stare fragmenty zostaną usunięte, zostaną tylko nowe.",
+        "Zastąpić go nową wersją? Stara treść zostanie usunięta." +
+        (isAdmin ? `\n\nPo zapisaniu dokument będzie widoczny ${forAll || isSharedTitle(d.title) ? "dla wszystkich" : "tylko dla Ciebie"}.` : ""),
     );
   }
 
@@ -250,6 +259,54 @@ export default function UploadForm({ initialDocuments }: { initialDocuments: Doc
       setDeleting(null);
     }
   }
+
+  /** Administrator: udostępnia dokument wszystkim albo cofa udostępnienie. */
+  async function share(d: DocumentItem) {
+    if (!window.confirm(d.shared ? `Cofnąć udostępnienie „${d.title}”? Zobaczysz go tylko Ty.` : `Udostępnić „${d.title}” wszystkim zalogowanym osobom?`)) return;
+    setDeleting(d.id);
+    setListError("");
+    try {
+      const res = await fetch("/api/documents", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ mode: "share", id: d.id, shared: !d.shared }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!data?.ok) throw new Error(data?.message ?? "Nie udało się zmienić widoczności dokumentu.");
+      setDocuments((list) => list.map((x) => (x.id === d.id ? { ...x, shared: !d.shared } : x)));
+    } catch (err) {
+      setListError(err instanceof Error ? err.message : "Nie udało się zmienić widoczności dokumentu.");
+    } finally {
+      setDeleting(null);
+    }
+  }
+
+  const row = (d: DocumentItem) => (
+    <li key={d.id} className="history-row">
+      <div className="history-item">
+        <span className="history-title">{d.title}</span>
+        <span className="history-meta">
+          Wersja z {d.version} · {chunksLabel(d.chunks)}
+        </span>
+      </div>
+      {isAdmin && d.own && !(d.shared && isSharedTitle(d.title)) && (
+        <button type="button" className="button-secondary inline-btn" onClick={() => share(d)} disabled={deleting !== null || busy}>
+          {d.shared ? "Cofnij udostępnienie" : "Udostępnij wszystkim"}
+        </button>
+      )}
+      {d.own && (
+        <button
+          type="button"
+          className="button-secondary inline-btn history-delete"
+          onClick={() => remove(d)}
+          disabled={deleting !== null || busy}
+          aria-label={`Usuń dokument ${d.title}`}
+        >
+          {deleting === d.id ? "Czekaj…" : "Usuń"}
+        </button>
+      )}
+    </li>
+  );
 
   const currentIndex = stage ? STAGES.indexOf(stage) : -1;
 
@@ -293,7 +350,7 @@ export default function UploadForm({ initialDocuments }: { initialDocuments: Doc
           value={title}
           onChange={(e) => setTitle(e.target.value)}
           maxLength={MAX_TITLE}
-          placeholder="np. Cennik pakietów 2026"
+          placeholder="np. Notatki ze szkolenia BoardeX"
           disabled={busy}
         />
 
@@ -306,10 +363,24 @@ export default function UploadForm({ initialDocuments }: { initialDocuments: Doc
           onChange={(e) => setContent(e.target.value)}
           maxLength={MAX_CONTENT}
           rows={16}
-          placeholder="Wklej tekst dokumentu. Każdy akapit (oddzielony pustą linią) stanie się osobnym fragmentem."
+          placeholder="Wklej tekst. Oddziel tematy pustą linią, wtedy asystent łatwiej znajdzie właściwy fragment."
           disabled={busy}
         />
-        <fieldset className="upload-mode" disabled={busy}>
+        {isAdmin && (
+          <fieldset className="upload-mode" disabled={busy}>
+            <legend className="upload-label">Kto ma z tego korzystać</legend>
+            <label>
+              <input type="radio" name="visibility" checked={!forAll} onChange={() => setForAll(false)} />
+              Tylko ja
+            </label>
+            <label>
+              <input type="radio" name="visibility" checked={forAll} onChange={() => setForAll(true)} />
+              Wszyscy zalogowani (wspólna baza firmy)
+            </label>
+            <p className="note">Dokument z tytułem „Karta techniczna: …” jest zawsze dla wszystkich.</p>
+          </fieldset>
+        )}
+        {isAdmin && <fieldset className="upload-mode" disabled={busy}>
           <legend className="upload-label">Sposób dzielenia tekstu</legend>
           <label>
             <input type="radio" name="split-mode" value="akapity" checked={mode === "akapity"} onChange={() => setMode("akapity")} />
@@ -319,7 +390,7 @@ export default function UploadForm({ initialDocuments }: { initialDocuments: Doc
             <input type="radio" name="split-mode" value="stale" checked={mode === "stale"} onChange={() => setMode("stale")} />
             Stałe kawałki – po {FIXED_SIZE} znaków z zakładką {FIXED_OVERLAP} znaków
           </label>
-        </fieldset>
+        </fieldset>}
         <p className="note upload-count">
           {content.length.toLocaleString("pl-PL")} / {MAX_CONTENT.toLocaleString("pl-PL")} znaków
         </p>
@@ -355,36 +426,22 @@ export default function UploadForm({ initialDocuments }: { initialDocuments: Doc
       </form>
 
       <section className="upload-docs">
-        <h3>Dokumenty w bazie wiedzy</h3>
         {listError && (
           <p role="alert" className="error">
             {listError}
           </p>
         )}
-        {documents.length === 0 ? (
-          <p className="note">Baza wiedzy jest pusta. Dodaj pierwszy dokument powyżej.</p>
+        <h3>Moje dokumenty ({own.length})</h3>
+        {own.length === 0 ? (
+          <p className="note">Nie masz jeszcze własnych dokumentów. Dodaj pierwszy powyżej.</p>
         ) : (
-          <ul className="history-list">
-            {documents.map((d) => (
-              <li key={d.id} className="history-row">
-                <div className="history-item">
-                  <span className="history-title">{d.title}</span>
-                  <span className="history-meta">
-                    Wersja z {d.version} · {chunksLabel(d.chunks)}
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  className="button-secondary inline-btn history-delete"
-                  onClick={() => remove(d)}
-                  disabled={deleting !== null || busy}
-                  aria-label={`Usuń dokument ${d.title}`}
-                >
-                  {deleting === d.id ? "Usuwam…" : "Usuń"}
-                </button>
-              </li>
-            ))}
-          </ul>
+          <ul className="history-list">{own.map(row)}</ul>
+        )}
+        <h3>Wspólna baza firmy ({shared.length})</h3>
+        {shared.length === 0 ? (
+          <p className="note">Administrator nie dodał jeszcze wspólnych dokumentów.</p>
+        ) : (
+          <ul className="history-list">{shared.map(row)}</ul>
         )}
       </section>
     </>
