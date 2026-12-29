@@ -1248,66 +1248,8 @@ a.badge:hover {
 }
 
 /* ===== Planer social media (/planer) ===== */
-.planner-week {
-  margin-top: 24px;
-  padding-top: 16px;
-  border-top: 1px solid var(--line);
-}
-
-.week-strip {
-  display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
-  gap: 4px;
-  margin-bottom: 12px;
-}
-
-.week-day {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
-  padding: 6px 0;
-  border-radius: var(--radius-sm);
-  background: var(--surface);
-  border: 1px solid var(--line);
-  font-size: var(--text-xs);
-  color: var(--muted);
-}
-
-.week-day strong {
-  font-size: var(--text-base);
-  color: var(--text);
-}
-
-.week-day-out {
-  opacity: 0.45;
-}
-
-.week-day-post {
-  background: var(--user-bg);
-  border-color: var(--user-bg);
-  color: var(--user-text);
-}
-
-.week-day-post strong {
-  color: var(--user-text);
-}
-
-.planner-cards {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
-  gap: 12px;
-}
-
 .planner-card {
   gap: 10px;
-}
-
-.planner-card-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 8px;
 }
 
 .status {

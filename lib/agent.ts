@@ -484,7 +484,7 @@ export async function runWeekDrafts(
     });
     if (result.finishReason !== "stop") {
       return Response.json(
-        { ok: false, message: "Model nie dokończył szkiców. Kliknij „Rozpisz tydzień” jeszcze raz." },
+        { ok: false, message: "Model nie dokończył szkiców. Kliknij „Rozpisz brakujące”." },
         { status: 502 },
       );
     }
@@ -515,7 +515,7 @@ export async function runWeekDrafts(
   } catch (error) {
     if (NoObjectGeneratedError.isInstance(error) || NoOutputGeneratedError.isInstance(error)) {
       return Response.json(
-        { ok: false, message: "Model zwrócił szkice w złym formacie. Kliknij „Rozpisz tydzień” jeszcze raz." },
+        { ok: false, message: "Model zwrócił szkice w złym formacie. Kliknij „Rozpisz brakujące”." },
         { status: 502 },
       );
     }
