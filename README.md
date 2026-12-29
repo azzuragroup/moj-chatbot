@@ -57,6 +57,7 @@ Uzupełnij `.env.local`. Ten plik jest w `.gitignore` i nie trafia do repozytori
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Supabase → API Keys, klucz publishable | tak |
 | `SUPABASE_SECRET_KEY` | Supabase → API Keys, klucz secret (tylko serwer) | tak, bez niego limity odmawiają |
 | `ADMIN_EMAILS` | adresy administratorów po przecinku | tak, żeby dodać dokumenty |
+| `PLANNER_EMAILS` | adresy osób, które widzą i zmieniają plan miesiąca w internecie, po przecinku | nie, administrator ma dostęp zawsze |
 | `DAILY_TOKEN_LIMIT` | dzienny limit tokenów na osobę, domyślnie 10 000 | zalecana, patrz niżej |
 | `RATE_LIMIT_PER_HOUR` | wywołania na godzinę na osobę, domyślnie 50 | nie |
 | `CRON_SECRET`, `WEBHOOK_SECRET` | własne długie losowe teksty | tylko dla automatów |

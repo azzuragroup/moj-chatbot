@@ -1,7 +1,7 @@
 import { createReadStream } from "node:fs";
 import { Readable } from "node:stream";
 import { getCurrentUser } from "@/lib/supabase/server";
-import { isAdminEmail } from "@/lib/admin";
+import { canEditPlan, isAdminEmail } from "@/lib/admin";
 import { looksLikeMedia, parseRange, safeMediaName } from "@/lib/contentPlanCore";
 import { mediaLink } from "@/lib/planCloud";
 import { addMedia, findMedia, planFolderEnabled, thumbnail } from "@/lib/planFolder";
@@ -9,17 +9,17 @@ import { addMedia, findMedia, planFolderEnabled, thumbnail } from "@/lib/planFol
 async function denied() {
   const user = await getCurrentUser();
   if (!user) return new Response("Brak dostępu. Zaloguj się.", { status: 401 });
-  if (!isAdminEmail(user.email)) return new Response("Brak dostępu.", { status: 403 });
+  if (!(planFolderEnabled() ? isAdminEmail(user.email) : canEditPlan(user.email))) return new Response("Brak dostępu.", { status: 403 });
   return null;
 }
 
-/** Zdjęcie albo film miesiąca (tylko administrator). W internecie: przekierowanie na podpisany link ważny godzinę. */
+/** Zdjęcie albo film z planu (na komputerze tylko administrator, w internecie także PLANNER_EMAILS). W internecie: przekierowanie na podpisany link ważny godzinę. */
 export async function GET(req: Request) {
   const no = await denied();
   if (no) return no;
   const q = new URL(req.url).searchParams;
   if (!planFolderEnabled()) {
-    const link = await mediaLink((q.get("miesiac") ?? "").normalize("NFC"), q.get("nazwa") ?? "", q.has("pobierz"));
+    const link = await mediaLink(q.get("nazwa") ?? "", { pobierz: q.has("pobierz"), mini: q.has("mini") });
     if (!link) return new Response("Nie ma takiego pliku.", { status: 404 });
     // Krócej niż ważność linku, żeby przeglądarka nie wróciła do wygasłego.
     return new Response(null, { status: 302, headers: { Location: link, "Cache-Control": q.has("pobierz") ? "no-store" : "private, max-age=3000" } });

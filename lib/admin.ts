@@ -16,5 +16,10 @@ export function isAdminEmail(email: string | null | undefined, raw: string | und
   return adminEmails(raw).includes(email.trim().toLowerCase());
 }
 
+/** Osoby, które widzą i zmieniają plan miesiąca w internecie: administratorzy i adresy z PLANNER_EMAILS. */
+export function canEditPlan(email: string | null | undefined, planners: string | undefined = process.env.PLANNER_EMAILS, admins: string | undefined = process.env.ADMIN_EMAILS): boolean {
+  return isAdminEmail(email, admins) || isAdminEmail(email, planners);
+}
+
 /** Komunikat na /admin/security dla osoby spoza ADMIN_EMAILS. */
 export const SECURITY_NO_ACCESS = "Brak dostępu. Panel bezpieczeństwa widzi tylko administrator.";

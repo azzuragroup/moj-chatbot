@@ -203,16 +203,6 @@ export function newMaterials<T extends FolderFile>(files: T[], posts: ContentPos
     .sort((a, b) => b.lastModified - a.lastModified);
 }
 
-/** Materiały z wcześniejszych miesięcy, których nie ma w żadnym planie ani w tym miesiącu. Najnowsze pierwsze. */
-export function leftoverMaterials<T extends FolderFile>(earlier: { month: string; files: T[] }[], posts: ContentPost[], current: string[]): { month: string; name: string }[] {
-  const seen = new Set(current.map(fileKey));
-  return earlier
-    .flatMap(({ month, files }) => newMaterials(files, posts).map((f) => ({ month, name: f.name.normalize("NFC"), at: f.lastModified })))
-    .sort((a, b) => b.at - a.at)
-    .filter(({ name }) => !seen.has(fileKey(name)) && seen.add(fileKey(name)))
-    .map(({ month, name }) => ({ month, name }));
-}
-
 /** Pliki z „Materiały” według podfolderów, czyli produktów. Pliki luzem i gotowe grafiki pomijamy. */
 export function materialFolders(files: FolderFile[]): Record<string, string[]> {
   const out: Record<string, string[]> = {};
@@ -224,7 +214,7 @@ export function materialFolders(files: FolderFile[]): Record<string, string[]> {
 }
 
 /** Widok miesiąca dla Planera: taki sam z folderu na komputerze i z wersji online. */
-export function describeMonth<T extends FolderFile>({ month, months, plan, files, earlier, usedElsewhere = [] }: { month: string; months: string[]; plan: ContentPlan; files: T[]; earlier: { month: string; files: T[]; posty: ContentPost[] }[]; /** Posty z pozostałych miesięcy, gdy materiały są wspólne. */ usedElsewhere?: ContentPost[] }) {
+export function describeMonth<T extends FolderFile>({ month, months, plan, files, usedElsewhere = [] }: { month: string; months: string[]; plan: ContentPlan; files: T[]; /** Posty z pozostałych miesięcy, gdy materiały są wspólne. */ usedElsewhere?: ContentPost[] }) {
   const there = new Set(files.map((f) => fileKey(f.name)));
   const extra = newMaterials(files, [...plan.posty, ...usedElsewhere]);
   return {
@@ -236,8 +226,6 @@ export function describeMonth<T extends FolderFile>({ month, months, plan, files
     // Wszystkie zdjęcia i filmy miesiąca do wyboru w poście, najnowsze pierwsze.
     library: files.filter((f) => /\.(jpe?g|png|webp|mp4|mov|webm)$/i.test(f.name)).sort((a, b) => b.lastModified - a.lastModified).map((f) => f.name.normalize("NFC")),
     folders: materialFolders(files),
-    // Niewykorzystane zdjęcia i filmy z wcześniejszych miesięcy też są do dyspozycji.
-    older: leftoverMaterials(earlier, [...plan.posty, ...earlier.flatMap((m) => m.posty)], files.map((f) => f.name)).slice(0, 200),
     fresh: { total: extra.length, names: extra.slice(0, 12).map((f) => f.name) },
   };
 }
@@ -255,18 +243,20 @@ export const MEDIA_TYPES: Record<string, string> = {
 /** Największy plik w zasobniku online. */
 export const MAX_CLOUD_FILE = 50 * 1024 * 1024;
 
-/** Adres pliku w zasobniku. Zasobnik nie przyjmuje polskich liter, więc nazwa jest zakodowana. */
-export function cloudKey(month: string, folder: string, name: string) {
-  const bytes = new TextEncoder().encode(name.normalize("NFC"));
-  const code = btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-  return `${monthKey(month)}/${folder}/${code}`;
-}
+const toCode = (text: string) => btoa(String.fromCharCode(...new TextEncoder().encode(text.normalize("NFC")))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const fromCode = (code: string) => new TextDecoder("utf-8", { fatal: true }).decode(Uint8Array.from(atob(code.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0)));
 
-/** Nazwa pliku z adresu w zasobniku albo null, gdy to nie jest plik z Planera. */
-export function cloudFileName(code: string): string | null {
+/**
+ * Adres pliku w zasobniku: wspólny dla wszystkich miesięcy, tak jak foldery na komputerze.
+ * Zasobnik nie przyjmuje polskich liter, więc podfolder i nazwa są zakodowane i rozdzielone kropką.
+ */
+export const cloudKey = (folder: string, name: string, podfolder = "") => `wspolne/${folder}/${toCode(podfolder)}.${toCode(name)}`;
+
+/** Podfolder i nazwa pliku z adresu w zasobniku albo null, gdy to nie jest plik z Planera. */
+export function cloudFileName(code: string): { name: string; podfolder: string } | null {
   try {
-    const name = new TextDecoder("utf-8", { fatal: true }).decode(Uint8Array.from(atob(code.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0)));
-    return fileName.safeParse(name).success ? name : null;
+    const [podfolder, name, more] = code.split(".").map(fromCode);
+    return more === undefined && fileName.safeParse(name).success && !/[\\/]/.test(podfolder) ? { name, podfolder } : null;
   } catch {
     return null;
   }
@@ -345,6 +335,22 @@ export function isMonthFolder(name: string) {
   return Boolean(m && MONTHS[Number(m[1]) - 1] === m[2].toLowerCase());
 }
 
+/** „2027-01” → „01 Styczeń 2027”. */
+export const monthFolder = (key: string) => {
+  const name = MONTHS[Number(key.slice(5, 7)) - 1];
+  return `${key.slice(5, 7)} ${name[0].toUpperCase()}${name.slice(1)} ${key.slice(0, 4)}`;
+};
+
+/** Czy miesiąc już się skończył. `today`: „2027-02-01”. */
+export const isFinished = (month: string, today: string) => monthKey(month.normalize("NFC")) < today.slice(0, 7);
+
+/** Pliki użyte tylko w zakończonych miesiącach. Plik potrzebny w bieżącym albo następnym zostaje. */
+export function finishedFiles(finished: ContentPost[], active: ContentPost[]): Set<string> {
+  const names = (posts: ContentPost[]) => posts.flatMap((p) => [...(p.pliki ?? []), ...reelFiles(p.rolka)]).map(fileKey);
+  const needed = new Set(names(active));
+  return new Set(names(finished).filter((n) => !needed.has(n)));
+}
+
 /** Miesiąc na start: bieżący, a gdy nie ma w nim planu, to najbliższy następny, na końcu ostatni. Lista jest po kolei. */
 export function pickMonth(months: string[], now: Date): string | undefined {
   const key = (m: string) => `${m.slice(-4)}-${m.slice(0, 2)}`;
@@ -414,6 +420,35 @@ export const blankPost = (x: NewPost): ContentPost => ({ ...x, tekst: "", rolka:
 
 type Merged = { ok: true; text: string } | { ok: false; message: string };
 
+/** Szkice rozpisanego miesiąca. Stały numer (id) dnia i kanału, żeby ponowne rozpisanie zastąpiło szkic, a nie dodało drugi. */
+export const draftsSchema = z.strictObject({
+  miesiac: z.string().min(1).max(60).refine(isMonthFolder),
+  posty: z
+    .array(postSchema.pick({ data: true, godzina: true, kanal: true, konto: true, format: true, tytul: true, tekst: true, pliki: true }).strict().extend({ id: z.string().regex(/^nowa-k\d{8}[a-z]$/) }))
+    .min(1)
+    .max(100),
+});
+export type DraftPost = z.infer<typeof draftsSchema>["posty"][number];
+
+/** Wpisuje szkice do planu miesiąca, a gdy planu nie ma, zakłada go. Posta zatwierdzonego albo poprawionego przez osobę nie rusza. */
+export function putDrafts(text: string | null, month: string, drafts: DraftPost[]): Merged {
+  if (drafts.some((d) => !d.data.startsWith(monthKey(month.normalize("NFC"))))) return { ok: false, message: "Wybierz dzień z tego miesiąca." };
+  if (text !== null) {
+    const before = parseContentPlan(text);
+    if (!before.ok) return before;
+  }
+  const raw = (text === null ? { nazwa: month.normalize("NFC").slice(3), posty: [] } : JSON.parse(text)) as { posty: { id: string; zatwierdzony?: boolean; zmieniony?: boolean }[] };
+  for (const { pliki, ...d } of drafts) {
+    const post = { ...blankPost(d), tekst: d.tekst, rolka: initialReel({ ...d, pliki, zatwierdzony: false }) };
+    const at = raw.posty.findIndex((p) => p.id === d.id);
+    if (at < 0) raw.posty.push(post);
+    else if (!raw.posty[at].zatwierdzony && !raw.posty[at].zmieniony) raw.posty[at] = post;
+  }
+  const next = JSON.stringify(raw, null, 2);
+  const after = parseContentPlan(next);
+  return after.ok ? { ok: true, text: next } : after;
+}
+
 /** Dopisuje nową rolkę do pliku planu. Reszta pliku zostaje bez zmian. */
 export function addPost(text: string, x: NewPost): Merged {
   const before = parseContentPlan(text);
@@ -450,6 +485,8 @@ export function mergeApprovals(text: string, changes: PostChange[], month?: stri
     if (month && c.data && !c.data.startsWith(monthKey(month.normalize("NFC")))) return { ok: false, message: "Wybierz dzień z tego miesiąca." };
     for (const key of ["data", "godzina", "kanal", "konto", "format", "tytul", "tekst", "pliki", "rolka"] as const) if (c[key] !== undefined) post[key] = c[key];
     post.zatwierdzony = c.zatwierdzony;
+    // Poprawionego posta nie zastąpi ponowne rozpisanie miesiąca.
+    if (Object.keys(c).some((k) => k !== "id" && k !== "zatwierdzony")) post.zmieniony = true;
   }
   const next = JSON.stringify(raw, null, 2);
   const after = parseContentPlan(next);

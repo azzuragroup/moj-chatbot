@@ -1,10 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import AppHeader from "./AppHeader";
 import ContentPlan from "./ContentPlan";
 import DraftPreview from "./DraftPreview";
-import { monthKey, productPhotos, type Channel, type NewPost } from "@/lib/contentPlanCore";
+import { monthFolder, monthKey, productPhotos, type DraftPost } from "@/lib/contentPlanCore";
 import type { PlannerPlan, ProductCard } from "@/lib/planner";
 
 type Draft = { data: string; linkedin: string; instagram: string; tiktok: string; uwagi: string[]; przygotowano: string; zrodla: string[] };
@@ -24,6 +24,11 @@ function defaultMonth() {
   return new Date(Date.UTC(year, month - 1 + (day >= 20 ? 1 : 0), 15)).toISOString().slice(0, 7);
 }
 
+/** Instagram na zmianę: karuzela, post, rolka. */
+const ROTATION = ["karuzela", "post", "rolka"] as const;
+
+type Photos = { month: string; months: string[]; folders: Record<string, string[]> };
+
 const upperFirst = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 export default function SocialPlanner() {
@@ -40,7 +45,9 @@ export default function SocialPlanner() {
   const [failed, setFailed] = useState<Record<string, string>>({});
   const [picked, setPicked] = useState<string | null>(null);
   // Zdjęcia z „Materiały” do podglądu szkiców. Bez dostępu do folderu lista jest pusta.
-  const [photos, setPhotos] = useState<{ month: string; months: string[]; folders: Record<string, string[]> } | null>(null);
+  const [photos, setPhotos] = useState<Photos | null>(null);
+  const [saved, setSaved] = useState("");
+  const [saveError, setSaveError] = useState("");
 
   async function post(body: unknown) {
     const res = await fetch("/api/planer", {
@@ -58,9 +65,12 @@ export default function SocialPlanner() {
   async function makePlan(e: React.FormEvent) {
     e.preventDefault();
     if (busy) return;
-    if (Object.keys(drafts).length > 0 && !window.confirm("Rozpisać miesiąc od nowa? Szkice z listy, których nie dodano do planu, znikną.")) return;
     setPlanLoading(true);
     setPlanError("");
+    setSaved("");
+    setSaveError("");
+    const there = (await loadPhotos())?.months.some((m) => monthKey(m) === month);
+    if ((there || Object.keys(drafts).length > 0) && !window.confirm(there ? "Ten miesiąc ma już plan. Nowe szkice dopiszę do niego, a z poprzedniego rozpisania zastąpię tylko te, których nikt nie poprawił ani nie zatwierdził. Reszta zostaje bez zmian. Rozpisać?" : "Rozpisać miesiąc od nowa? Obecne szkice znikną.")) return setPlanLoading(false);
     let next: PlannerPlan;
     try {
       next = (await post({ mode: "plan", miesiac: month })).plan;
@@ -82,7 +92,9 @@ export default function SocialPlanner() {
 
   /** Szkice dla podanych dni, a bez nich dla całego miesiąca. Każdy tydzień to osobne zapytanie, więc błąd jednego nie psuje reszty. */
   async function draftPosts(forPlan: PlannerPlan, cards: Record<string, ProductCard>, days?: string[]) {
-    loadPhotos();
+    const access = await loadPhotos();
+    const order = forPlan.tygodnie.flatMap((w) => w.posty).map((p) => p.data);
+    let writes = Promise.resolve(0);
     await Promise.all(
       forPlan.tygodnie.map(async (week) => {
         const posty = week.posty.filter((p) => cards[p.data] && (!days || days.includes(p.data))).map((p) => ({ data: p.data, slug: cards[p.data].slug }));
@@ -94,6 +106,8 @@ export default function SocialPlanner() {
           const data = await post({ mode: "tydzien", posty });
           const ready = Object.fromEntries((data.szkice as Draft[]).map((d) => [d.data, { ...d, przygotowano: data.przygotowano, zrodla: data.zrodla }]));
           setDrafts((s) => ({ ...s, ...ready }));
+          // Każdy gotowy tydzień od razu zapisuje się w planie, jeden po drugim.
+          if (access) writes = writes.then(async (n) => n + (await saveToPlan(forPlan.miesiac, Object.values(ready), cards, access, order)));
           const missing = posty.filter((p) => !ready[p.data]).map((p) => [p.data, "Model pominął ten post."]);
           setFailed((s) => ({ ...s, ...Object.fromEntries(missing) }));
         } catch (err) {
@@ -103,6 +117,44 @@ export default function SocialPlanner() {
         }
       }),
     );
+    const n = await writes;
+    if (n) {
+      setSaved(`Zapisano w planie: ${monthFolder(forPlan.miesiac).slice(3)}. Posty są na liście u góry i zostają tam na stałe.`);
+      setAdded({ miesiac: monthFolder(forPlan.miesiac) });
+      // Nowy miesiąc jest już na liście miesięcy z planem.
+      photosRef.current = null;
+      await loadPhotos();
+    }
+  }
+
+  /** Szkice → posty w planie miesiąca: Instagram, LinkedIn i TikTok na każdy dzień, ze zdjęciami produktu. */
+  async function saveToPlan(miesiac: string, ready: Draft[], cards: Record<string, ProductCard>, access: Photos, order: string[]) {
+    const posty = ready.flatMap((d): DraftPost[] => {
+      const card = cards[d.data];
+      const wood = card.slug === "dragonwood";
+      const all = productPhotos(access.folders, card.slug);
+      const at = order.indexOf(d.data);
+      // Każdy dzień zaczyna od innego zdjęcia.
+      const pick = (n: number, from: number) => Array.from({ length: Math.min(n, all.length) }, (_, i) => all[(at * 4 + from + i) % all.length]);
+      const kind = all.length > 1 ? ROTATION[at % ROTATION.length] : "post";
+      const base = { data: d.data, godzina: "18:00", tytul: card.nazwa.slice(0, 200) };
+      const id = `nowa-k${d.data.replaceAll("-", "")}`;
+      return [
+        { ...base, id: `${id}i`, kanal: "instagram", konto: wood ? "dragonwood.pl" : "azzuragroup", format: kind, tekst: d.instagram, pliki: pick(kind === "post" ? 1 : 4, 0) },
+        { ...base, id: `${id}l`, kanal: "linkedin", konto: "Azzura Group", format: "post", tekst: d.linkedin, pliki: pick(1, 1) },
+        { ...base, id: `${id}t`, kanal: "tiktok", konto: "konto do podłączenia", format: "rolka", tekst: d.tiktok, pliki: pick(4, 2) },
+      ];
+    });
+    try {
+      const res = await fetch("/api/planer/folder", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ miesiac: monthFolder(miesiac), posty }) });
+      if (res.status === 401) throw new Error("Sesja wygasła. Zaloguj się ponownie.");
+      const reply = await res.json();
+      if (!reply.ok) throw new Error(reply.message);
+      return posty.length;
+    } catch (err) {
+      setSaveError(`Część szkiców nie zapisała się w planie. ${err instanceof Error ? err.message : ""}`);
+      return 0;
+    }
   }
 
   async function changeProduct(date: string) {
@@ -132,42 +184,40 @@ export default function SocialPlanner() {
     }
   }
 
-  async function loadPhotos() {
-    if (photos) return;
+  // To samo co „photos”, ale dostępne od razu, w trakcie rozpisywania.
+  const photosRef = useRef<Photos | null>(null);
+  /** Zdjęcia i miesiące z planem. null: ta osoba nie ma dostępu do planu, więc szkice zostają tylko na ekranie. */
+  async function loadPhotos(): Promise<Photos | null> {
+    if (photosRef.current) return photosRef.current;
     try {
       const res = await fetch("/api/planer/folder");
-      const reply = res.ok ? await res.json() : null;
-      if (reply?.ok) setPhotos({ month: reply.month, months: reply.months, folders: reply.folders });
+      if (!res.ok) return null;
+      const reply = await res.json();
+      const next: Photos = reply.ok ? { month: reply.month, months: reply.months, folders: reply.folders } : { month: "", months: [], folders: {} };
+      photosRef.current = next;
+      setPhotos(next);
+      return next;
     } catch {
-      // Szkic działa też bez zdjęcia.
+      return null;
     }
   }
 
-  // Każdy dopisany szkic wczytuje listę postów od nowa.
-  const [added, setAdded] = useState(0);
+  // Od razu wiadomo, które miesiące są już rozpisane.
+  useEffect(() => {
+    void loadPhotos();
+  }, []);
+
+  // Po rozpisaniu lista u góry pokazuje ten miesiąc.
+  const [added, setAdded] = useState<{ miesiac: string } | undefined>(undefined);
   // Post z planu otwarty na całą stronę: szkice z katalogu czekają schowane.
   const [postOpen, setPostOpen] = useState(false);
 
-  /** Szkic z katalogu → post w planie miesiąca, niezatwierdzony. Dalej poprawia się go jak każdy inny. */
-  async function addToPlan(data: string, tytul: string, kanal: Channel, konto: string, tekst: string, zdjecie?: string): Promise<string> {
-    const miesiac = photos?.months.find((m) => monthKey(m) === data.slice(0, 7));
-    if (!miesiac) return "Tego miesiąca nie ma jeszcze w planie.";
-    const post: NewPost = { id: `nowa-${Date.now().toString(36)}`, data, godzina: "18:00", kanal, konto, format: kanal === "tiktok" ? "rolka" : "post", tytul: tytul.slice(0, 200) };
-    const send = async (method: string, body: object) => {
-      const res = await fetch("/api/planer/folder", { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify({ miesiac, ...body }) });
-      if (res.status === 401) throw new Error("Sesja wygasła. Zaloguj się ponownie.");
-      const reply = await res.json();
-      if (!reply.ok) throw new Error(reply.message || "Nie udało się dodać posta.");
-    };
-    try {
-      await send("POST", { post });
-      const sceny = zdjecie ? [{ plik: zdjecie, sekundy: 3, duzy: "", maly: "", cale: false }] : [];
-      await send("PATCH", { zmiany: [{ id: post.id, zatwierdzony: false, tekst, rolka: { napisy: "dol", sceny } }] });
-      setAdded((n) => n + 1);
-      return `Dodano do planu: ${miesiac.slice(3)}.`;
-    } catch (err) {
-      return err instanceof Error && err.message ? err.message : "Nie udało się dodać posta.";
-    }
+  const planned = photos?.months.some((m) => monthKey(m) === month) ?? false;
+
+  /** Miesiąc, który ma już plan, od razu pokazuje się na liście u góry. */
+  async function pickMonth(value: string) {
+    setMonth(value);
+    if (value && (await loadPhotos())?.months.some((m) => monthKey(m) === value)) setAdded({ miesiac: monthFolder(value) });
   }
 
   const photosOf = (slug: string) =>
@@ -230,7 +280,6 @@ export default function SocialPlanner() {
               nazwa={product?.nazwa ?? "wpis"}
               photos={product ? photosOf(product.slug) : []}
               start={Number(p.data.slice(8))}
-              onAdd={photos ? (kanal, konto, tekst, zdjecie) => addToPlan(p.data, product?.nazwa ?? "Nowy post", kanal, konto, tekst, zdjecie) : undefined}
             />
             {draft.uwagi.map((u) => (
               <p key={u} className="warning" style={{ margin: 0 }}>
@@ -260,18 +309,19 @@ export default function SocialPlanner() {
       <h2>Nowe szkice z katalogu</h2>
       <p style={{ color: "var(--muted)", marginTop: 0 }}>
         Cały miesiąc od razu: 3 posty w tygodniu (pon., śr., pt.), każdy z produktem z katalogu Azzura Group i tekstem na
-        Instagram, LinkedIn i TikTok.
+        Instagram, LinkedIn i TikTok. Gotowe posty zapisują się w planie miesiąca u góry.
       </p>
 
       <form className="card trip-form" onSubmit={makePlan}>
         <label>
           <span>Miesiąc</span>
-          <input type="month" value={month} min="2024-01" max="2035-12" disabled={busy} onChange={(e) => setMonth(e.target.value)} required />
+          <input type="month" value={month} min="2024-01" max="2035-12" disabled={busy} onChange={(e) => pickMonth(e.target.value)} required />
         </label>
         <button type="submit" disabled={!month || busy}>
-          {busy ? "Rozpisuję miesiąc…" : "Rozpisz cały miesiąc"}
+          {busy ? "Rozpisuję miesiąc…" : planned ? "Rozpisz od nowa" : "Rozpisz cały miesiąc"}
         </button>
       </form>
+      {planned && !busy && <p role="status" className="note">Ten miesiąc jest już rozpisany. Posty z Twoimi zmianami są na liście u góry.</p>}
 
       {planError && (
         <div role="alert" className="error" style={{ marginTop: 16 }}>
@@ -295,6 +345,8 @@ export default function SocialPlanner() {
           <p role="status" style={{ fontWeight: 600 }}>
             {isWriting ? `Piszę szkice: gotowe ${ready} z ${posts.length}. To potrwa około minuty.` : `Gotowe szkice: ${ready} z ${posts.length}.`}
           </p>
+          {saved && <p role="status" className="note">{saved}</p>}
+          {saveError && <p role="alert" className="error">{saveError}</p>}
           {!isWriting && missing.length > 0 && (
             <div className="post-export" style={{ marginBottom: 12 }}>
               {reasons.length > 0 && <span role="alert" className="error">{reasons.join(" ")}</span>}
@@ -343,7 +395,7 @@ export default function SocialPlanner() {
           )}
 
           <p className="planner-footer">
-            To szkice, sprawdź je przed publikacją. Planer niczego nie publikuje. Szkic zostaje na stałe dopiero po kliknięciu „Dodaj do planu”.
+            To szkice, sprawdź je przed publikacją. Planer niczego nie publikuje.{!photos && " Twoje konto nie ma dostępu do planu miesiąca, więc szkice znikną po odświeżeniu strony."}
           </p>
         </section>
       )}

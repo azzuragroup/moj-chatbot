@@ -17,7 +17,7 @@ import {
   visibleText,
 } from "../lib/outputGuardCore.ts";
 import { decide, limitMessage, limitPerHour, WINDOW_MS } from "../lib/rateLimitCore.ts";
-import { adminEmails, isAdminEmail } from "../lib/admin.ts";
+import { adminEmails, canEditPlan, isAdminEmail } from "../lib/admin.ts";
 import { addNote } from "../lib/notes.ts";
 
 const msg = (text, role = "user", extra = []) => ({ role, parts: [{ type: "text", text }, ...extra] });
@@ -297,4 +297,12 @@ test("panel: czas do odnowienia i komunikat o braku dostępu", () => {
   assert.equal(timeLeft(new Date("2026-12-05T08:10:00Z"), new Date("2026-12-05T23:00:00Z")), "14 h 50 min");
   assert.equal(timeLeft(new Date("2026-12-05T22:45:00Z"), new Date("2026-12-05T23:00:00Z")), "15 min");
   assert.equal(SECURITY_NO_ACCESS, "Brak dostępu. Panel bezpieczeństwa widzi tylko administrator.");
+});
+
+test("plan miesiąca online: tylko administrator i osoby z PLANNER_EMAILS", () => {
+  assert.equal(canEditPlan("Ola@firma.pl", "ola@firma.pl, jan@firma.pl", "szef@firma.pl"), true);
+  assert.equal(canEditPlan("szef@firma.pl", undefined, "szef@firma.pl"), true);
+  assert.equal(canEditPlan("obcy@example.com", "ola@firma.pl", "szef@firma.pl"), false);
+  assert.equal(canEditPlan(null, "ola@firma.pl", "szef@firma.pl"), false);
+  assert.equal(isAdminEmail("ola@firma.pl", "szef@firma.pl"), false, "dostęp do planu nie daje panelu administratora");
 });

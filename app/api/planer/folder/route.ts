@@ -1,7 +1,7 @@
 import type { ZodType } from "zod";
 import { getCurrentUser } from "@/lib/supabase/server";
-import { isAdminEmail } from "@/lib/admin";
-import { changesSchema, newPostSchema, removePostSchema } from "@/lib/contentPlanCore";
+import { canEditPlan, isAdminEmail } from "@/lib/admin";
+import { changesSchema, draftsSchema, newPostSchema, removePostSchema } from "@/lib/contentPlanCore";
 import * as cloud from "@/lib/planCloud";
 import * as folder from "@/lib/planFolder";
 
@@ -11,14 +11,14 @@ const store = () => (folder.planFolderEnabled() ? folder : cloud);
 /**
  * Plan miesiąca z folderu Azzura-Studio (na komputerze) albo z Supabase (w internecie).
  * GET: posty, lista miesięcy i nowe materiały. PATCH: treść, termin, profil i zatwierdzenie postów.
- * POST: nowa rolka. DELETE: usunięcie rolki dodanej w Planerze (pliki zostają).
+ * PUT: szkice rozpisanego miesiąca (zakłada plan, gdy go nie ma). POST: nowa rolka. DELETE: usunięcie rolki dodanej w Planerze (pliki zostają).
  * Bez modelu. Niczego nie publikuje.
  */
 async function denied() {
   const user = await getCurrentUser();
   if (!user) return new Response("Brak dostępu. Zaloguj się.", { status: 401 });
-  // Plan i pliki widzi tylko administrator.
-  if (!isAdminEmail(user.email)) return Response.json({ ok: false, off: true, message: "" }, { status: 403 });
+  // Folder na komputerze: tylko administrator. Plan online: także osoby z PLANNER_EMAILS.
+  if (!(folder.planFolderEnabled() ? isAdminEmail(user.email) : canEditPlan(user.email))) return Response.json({ ok: false, off: true, message: "" }, { status: 403 });
   return null;
 }
 
@@ -46,4 +46,5 @@ async function write<T>(req: Request, schema: ZodType<T>, save: (data: T) => Pro
 
 export const PATCH = (req: Request) => write(req, changesSchema, (x) => store().saveChanges(x.miesiac, x.zmiany));
 export const POST = (req: Request) => write(req, newPostSchema, (x) => store().createPost(x.miesiac, x.post));
+export const PUT = (req: Request) => write(req, draftsSchema, (x) => store().saveDrafts(x.miesiac, x.posty));
 export const DELETE = (req: Request) => write(req, removePostSchema, (x) => store().deletePost(x.miesiac, x.id));

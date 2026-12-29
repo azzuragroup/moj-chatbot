@@ -13,6 +13,7 @@ import {
   initialReel,
   FORMATS,
   monthKey,
+  isFinished,
   isVideo,
   looksLikeMedia,
   MEDIA_TYPES,
@@ -46,10 +47,8 @@ const SAVE_ONLINE = { "": "wersja online", zapis: "zapisuję…", zapisane: "zap
 const SAVE_LABEL = { "": "z folderu na tym komputerze", zapis: "zapisuję…", zapisane: "zapisano w folderze", blad: "nie zapisano" };
 const STEPS = ["Plan miesiąca", "Sprawdź i zatwierdź", "Gotowe do publikacji"];
 
-type Older = { month: string; name: string };
-
 type FolderReply =
-  | { ok: true; online: boolean; month: string; months: string[]; plan: Plan; media: string[]; library: string[]; folders: Record<string, string[]>; older: Older[]; fresh: { total: number; names: string[] } }
+  | { ok: true; online: boolean; month: string; months: string[]; plan: Plan; media: string[]; library: string[]; folders: Record<string, string[]>; fresh: { total: number; names: string[] } }
   | { ok: false; off?: boolean; message: string };
 
 const mediaUrl = (month: string, name: string) =>
@@ -57,6 +56,17 @@ const mediaUrl = (month: string, name: string) =>
 
 /** Mała wersja zdjęcia z serwera, żeby listy wczytywały się szybko. */
 const PAGE_HASH = "#post";
+
+/** Ostatnio oglądany miesiąc w tej przeglądarce. Bez niego otwiera się bieżący. */
+const LAST_MONTH = "azzura-planer-miesiac";
+function lastMonth() {
+  try {
+    const m = localStorage.getItem(LAST_MONTH);
+    return m && !isFinished(m, new Date().toLocaleDateString("sv-SE")) ? m : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 const thumbUrl = (url: string) => (url.startsWith("/api/") ? `${url}&mini=1` : url);
 
@@ -161,14 +171,12 @@ function NewPostForm({ month, posts, onCreate, onClose }: { month: string; posts
  * Na komputerze z folderem Azzura-Studio (localhost) posty widać od razu, a zatwierdzenia zapisują się w folderze.
  * Innego folderu nie da się wybrać. Niczego stąd nie publikujemy.
  */
-export default function ContentPlan({ odswiez = 0, onOpen }: { /** Post otwarty na całą stronę: reszta Planera się chowa. */ onOpen?: (open: boolean) => void; /** Zmiana liczby wczytuje plan od nowa, np. po dodaniu szkicu z katalogu. */ odswiez?: number }) {
+export default function ContentPlan({ odswiez, onOpen }: { /** Post otwarty na całą stronę: reszta Planera się chowa. */ onOpen?: (open: boolean) => void; /** Nowy obiekt wczytuje plan od nowa, np. po rozpisaniu miesiąca. */ odswiez?: { miesiac: string } }) {
   // Adresy podglądu zdjęć i filmów.
   const [media, setMedia] = useState<Record<string, string>>({});
   // Zdjęcia i filmy, które można wstawić do rolki.
   const [library, setLibrary] = useState<string[]>([]);
   const [folders, setFolders] = useState<Record<string, string[]>>({});
-  // Niewykorzystane pliki z wcześniejszych miesięcy (tylko plan z folderu na tym komputerze).
-  const [older, setOlder] = useState<Older[]>([]);
   const [plan, setPlan] = useState<Plan | null>(null);
   const [error, setError] = useState("");
   const [channel, setChannel] = useState<Channel | "all">("all");
@@ -188,8 +196,8 @@ export default function ContentPlan({ odswiez = 0, onOpen }: { /** Post otwarty 
   const pending = useRef(new Map<string, PostChange>());
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
-  async function loadAuto(month?: string) {
-    setLoading(true);
+  async function loadAuto(month?: string, keepView = false) {
+    if (!keepView) setLoading(true);
     try {
       const res = await fetch(`/api/planer/folder${month ? `?miesiac=${encodeURIComponent(month)}` : ""}`);
       if (res.status === 401) return setError("Sesja wygasła. Zaloguj się ponownie.");
@@ -200,13 +208,19 @@ export default function ContentPlan({ odswiez = 0, onOpen }: { /** Post otwarty 
       }
       setError("");
       setSaveState("");
+      try {
+        localStorage.setItem(LAST_MONTH, reply.month);
+      } catch {
+        // Bez pamięci przeglądarki otworzy się bieżący miesiąc.
+      }
       setAuto({ month: reply.month, months: reply.months, online: reply.online });
       setLibrary(reply.library);
       setFolders(reply.folders);
-      setOlder(reply.older);
       setMedia(Object.fromEntries([...reply.media, ...reply.library].map((n) => [fileKey(n), mediaUrl(reply.month, n)])));
       setFresh({ total: reply.fresh.total, items: reply.fresh.names.map((name) => ({ name, url: mediaUrl(reply.month, name) })) });
       setPlan(reply.plan);
+      loadedAt.current = Date.now();
+      if (keepView) return;
       setOpenId(null);
       setKind("all");
       setStatus("all");
@@ -219,17 +233,59 @@ export default function ContentPlan({ odswiez = 0, onOpen }: { /** Post otwarty 
   }
 
   useEffect(() => {
-    loadAuto();
-    return () => clearTimeout(timer.current);
+    loadAuto(lastMonth());
+    return () => {
+      clearTimeout(timer.current);
+      clearTimeout(syncTimer.current);
+    };
   }, []);
 
-  // Nowy post dopisany poza tą listą: najpierw zapisujemy zmiany, potem wczytujemy plan.
+  // Posty dopisane poza tą listą: najpierw zapisujemy zmiany, potem pokazujemy ten miesiąc.
   const refreshed = useRef(odswiez);
   useEffect(() => {
-    if (refreshed.current === odswiez || !auto) return;
+    if (!odswiez || refreshed.current === odswiez || loading) return;
     refreshed.current = odswiez;
-    void changeMonth(auto.month);
+    void changeMonth(odswiez.miesiac);
   });
+
+  // Stan dla zadań w tle, które działają dłużej niż jedno wyświetlenie strony.
+  const now = useRef({ month: "", online: false, open: false });
+  useEffect(() => {
+    now.current = { month: auto?.month ?? "", online: Boolean(auto?.online), open: Boolean(openId) || creating };
+  });
+  const stale = useRef(false);
+  const loadedAt = useRef(0);
+  /** Cudze zmiany pokazujemy, gdy nikt nie edytuje posta i wszystko jest zapisane. */
+  function refreshQuietly() {
+    if (!stale.current || now.current.open || !now.current.month || pending.current.size) return;
+    stale.current = false;
+    void loadAuto(now.current.month, true);
+  }
+  useEffect(refreshQuietly, [openId, creating]);
+
+  const month = auto?.month;
+  const online = auto?.online;
+  useEffect(() => {
+    if (!month) return;
+    if (online) {
+      // Powrót do karty: ktoś mógł w tym czasie zmienić plan.
+      const back = () => {
+        if (document.hidden || Date.now() - loadedAt.current < 60_000) return;
+        stale.current = true;
+        refreshQuietly();
+      };
+      document.addEventListener("visibilitychange", back);
+      return () => document.removeEventListener("visibilitychange", back);
+    }
+    // Na komputerze z folderem: od razu po otwarciu, a potem co 5 minut.
+    const first = setTimeout(() => sync(true), 1500);
+    const every = setInterval(() => sync(true), 5 * 60_000);
+    return () => {
+      clearTimeout(first);
+      clearInterval(every);
+    };
+    // sync i refreshQuietly czytają bieżący stan z refów.
+  }, [month, online]);
 
   // Niezapisane zmiany: przeglądarka pyta przed zamknięciem karty.
   useEffect(() => {
@@ -257,6 +313,7 @@ export default function ContentPlan({ odswiez = 0, onOpen }: { /** Post otwarty 
       if (!pending.current.size) {
         setSaveState("zapisane");
         setDirty(false);
+        if (!now.current.online) syncSoon();
       }
       return true;
     } catch (e) {
@@ -268,26 +325,53 @@ export default function ContentPlan({ odswiez = 0, onOpen }: { /** Post otwarty 
     }
   }
 
-  /** Folder na komputerze i wersja online: pliki w obie strony, plan post po poście. */
-  async function sync() {
-    if (!auto || !(await flush(auto.month))) return;
-    setError("");
-    setSyncing("Sprawdzam, co się zmieniło…");
+  // Synchronizacja z wersją online: jedna naraz. „again” to plany do wysłania przed resztą zdjęć.
+  const syncOn = useRef(false);
+  const again = useRef(false);
+  const syncTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  function syncSoon() {
+    again.current = true;
+    clearTimeout(syncTimer.current);
+    syncTimer.current = setTimeout(() => sync(true), 8000);
+  }
+
+  /** Folder na komputerze i wersja online: najpierw plany i zdjęcia z postów, potem reszta folderu. `quiet`: w tle, bez kliknięcia. */
+  async function sync(quiet = false) {
+    if (syncOn.current || !now.current.month) return;
+    syncOn.current = true;
+    if (!quiet) setError("");
+    const conflicts = new Set<string>();
+    let sent = false;
     try {
+      if (!(await flush(now.current.month))) return;
+      if (!quiet) setSyncing("Sprawdzam, co się zmieniło…");
+      again.current = true;
       for (;;) {
-        const res = await fetch("/api/planer/synchronizacja", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+        const etap = again.current ? "plany" : "wszystko";
+        again.current = false;
+        const res = await fetch("/api/planer/synchronizacja", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ etap }) });
+        if (res.status === 409 && quiet) return;
         if (res.status === 401) throw new Error("Sesja wygasła. Zaloguj się ponownie.");
-        const r = (await res.json()) as { ok: false; message: string } | { ok: true; done: false; month: string; left: number } | { ok: true; done: true; conflicts: string[]; tooBig: string[] };
+        const r = (await res.json()) as { ok: false; message: string } | { ok: true; done: false; left: number } | { ok: true; done: true; conflicts: string[]; tooBig: string[]; changed: boolean };
         if (!r.ok) throw new Error(r.message);
         if (!r.done) {
-          setSyncing(`${r.month.slice(3)}: zostało plików ${r.left}`);
+          sent = true;
+          if (etap === "plany") again.current = true;
+          setSyncing(etap === "plany" ? `Wysyłam zdjęcia z postów do wersji online. Zostało: ${r.left}.` : `Plan jest już online. Wysyłam resztę zdjęć z folderu, zostało: ${r.left}. Zostaw tę stronę otwartą.`);
           continue;
         }
-        await loadAuto(auto.month);
+        r.conflicts.forEach((t) => conflicts.add(t));
+        if (r.changed) {
+          stale.current = true;
+          refreshQuietly();
+        }
+        if (etap === "plany") continue;
+        if (again.current) continue;
+        const at = new Date().toLocaleTimeString("pl-PL", { hour: "2-digit", minute: "2-digit" });
         setSyncNote(
           [
-            "Folder i wersja online są takie same.",
-            r.conflicts.length && `Te posty zmieniły się w obu miejscach, została wersja z komputera: ${r.conflicts.join(", ")}.`,
+            quiet && !sent && !conflicts.size ? `Wersja online jest aktualna (${at}).` : `Folder i wersja online są takie same (${at}).`,
+            conflicts.size && `Te posty zmieniły się w obu miejscach, została wersja z komputera: ${[...conflicts].join(", ")}.`,
             r.tooBig.length && `Za duże na wersję online (ponad 50 MB): ${r.tooBig.join(", ")}.`,
           ]
             .filter(Boolean)
@@ -296,8 +380,11 @@ export default function ContentPlan({ odswiez = 0, onOpen }: { /** Post otwarty 
         return;
       }
     } catch (e) {
-      setError(`Synchronizacja przerwana. ${e instanceof Error ? e.message : ""} Kliknij jeszcze raz, a ruszy od miejsca, w którym stanęła.`);
+      const why = e instanceof Error ? e.message : "";
+      if (quiet) setSyncNote(`Wersja online nie jest aktualna. ${why} Spróbuję ponownie za kilka minut.`);
+      else setError(`Synchronizacja przerwana. ${why} Kliknij jeszcze raz, a ruszy od miejsca, w którym stanęła.`);
     } finally {
+      syncOn.current = false;
       setSyncing("");
     }
   }
@@ -353,23 +440,6 @@ export default function ContentPlan({ odswiez = 0, onOpen }: { /** Post otwarty 
     return { ok: true, name: saved };
   }
 
-  /** Plik z wcześniejszego miesiąca: kopia trafia do „Materiały” bieżącego, oryginał zostaje na miejscu. */
-  async function borrow({ month, name }: Older): Promise<{ ok: true; name: string } | { ok: false; message: string }> {
-    if (!auto) return { ok: false, message: "Plan nie jest wczytany. Odśwież stronę." };
-    try {
-      const res = await fetch("/api/planer/folder/plik/adres", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ miesiac: auto.month, nazwa: name, zMiesiaca: month }) });
-      if (res.status === 401) return { ok: false, message: "Sesja wygasła. Zaloguj się ponownie." };
-      const reply = (await res.json()) as { ok: true; name: string } | { ok: false; message: string };
-      if (!reply.ok) return reply;
-      setMedia((m) => ({ ...m, [fileKey(reply.name)]: mediaUrl(auto.month, reply.name) }));
-      setLibrary((l) => [reply.name, ...l]);
-      setOlder((o) => o.filter((x) => fileKey(x.name) !== fileKey(name)));
-      return reply;
-    } catch {
-      return { ok: false, message: "Nie udało się skopiować pliku. Spróbuj ponownie." };
-    }
-  }
-
   function update(id: string, change: Partial<ContentPost>) {
     setPlan((p) => p && { ...p, posty: sortPosts(p.posty.map((x) => (x.id === id ? { ...x, ...change } : x))) });
     setDirty(true);
@@ -407,6 +477,7 @@ export default function ContentPlan({ odswiez = 0, onOpen }: { /** Post otwarty 
       });
       if (res.status === 401) return "Sesja wygasła. Zaloguj się ponownie.";
       const reply = (await res.json()) as { ok: boolean; message?: string };
+      if (reply.ok && !auto.online) syncSoon();
       return reply.ok ? "" : (reply.message ?? "Nie udało się zapisać.");
     } catch {
       return "Nie udało się zapisać. Spróbuj ponownie.";
@@ -505,8 +576,6 @@ export default function ContentPlan({ odswiez = 0, onOpen }: { /** Post otwarty 
       media={media}
       library={library}
       folders={folders}
-      older={older.map((x) => ({ ...x, url: mediaUrl(x.month, x.name) }))}
-      onBorrow={borrow}
       inFolder={Boolean(auto)}
       online={Boolean(auto?.online)}
       onChange={(change) => update(p.id, change)}
@@ -576,7 +645,7 @@ export default function ContentPlan({ odswiez = 0, onOpen }: { /** Post otwarty 
               ? `Zatwierdzone: ${approved} z ${plan.posty.length}${auto ? ` · ${(auto.online ? SAVE_ONLINE : SAVE_LABEL)[saveState]}` : ""}`
               : loading
                 ? "Wczytuję plan…"
-                : "Plan miesiąca widzi tylko administrator. Poniżej możesz przygotować własne szkice."}
+                : "Nie ma tu jeszcze planu albo Twoje konto nie ma do niego dostępu. Poniżej możesz przygotować szkice."}
           </p>
         </div>
         <div className="content-plan-actions">
@@ -600,8 +669,8 @@ export default function ContentPlan({ odswiez = 0, onOpen }: { /** Post otwarty 
             </button>
           )}
           {auto && !auto.online && (
-            <button type="button" className="button-secondary" disabled={Boolean(syncing)} onClick={sync}>
-              {syncing ? "Synchronizuję…" : "Synchronizuj z wersją online"}
+            <button type="button" className="button-secondary" disabled={Boolean(syncing)} onClick={() => sync()}>
+              {syncing ? "Synchronizuję…" : "Synchronizuj teraz"}
             </button>
           )}
         </div>
@@ -663,12 +732,6 @@ export default function ContentPlan({ odswiez = 0, onOpen }: { /** Post otwarty 
                 ))}
               </ul>
             </details>
-          )}
-
-          {older.length > 0 && (
-            <p className="note">
-              Z wcześniejszych miesięcy zostało niewykorzystanych plików: {older.length}. Znajdziesz je w poście pod „Z wcześniejszych miesięcy”.
-            </p>
           )}
 
           <div className="plan-bar">

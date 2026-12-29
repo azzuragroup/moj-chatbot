@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { dymek, gotowyDom, koperty, szkielet, telefon, wykres } from "./ksztalty";
+import { dymek, gotowyDom, karty, koperty, szkielet, telefon, wykres } from "./ksztalty";
 
 /**
  * Tło strony głównej: punkty światła układają się w kształt widocznej sekcji, a tło łagodnie
@@ -9,19 +9,24 @@ import { dymek, gotowyDom, koperty, szkielet, telefon, wykres } from "./ksztalty
  * na otoczeniu – kolory tekstu są w CSS). Nie pobiera żadnych danych.
  * Przy ograniczonych animacjach w systemie rysuje tylko nieruchomy kształt.
  */
-type Barwy = { tlo: string; punkt: string };
+type Barwy = { tlo: string; punkt: string; poswiata: string };
 
-const SCENY: { ksztalt: (n: number) => number[]; barwy: Barwy }[] = [
-  { ksztalt: szkielet, barwy: { tlo: "#1a1a1a", punkt: "#2f9fe0" } },
-  { ksztalt: dymek, barwy: { tlo: "#082d49", punkt: "#3fa6e2" } },
-  { ksztalt: koperty, barwy: { tlo: "#0a4f80", punkt: "#6cbdec" } },
-  { ksztalt: telefon, barwy: { tlo: "#086aa9", punkt: "#93cff3" } },
-  { ksztalt: wykres, barwy: { tlo: "#082d49", punkt: "#3fa6e2" } },
-  { ksztalt: gotowyDom, barwy: { tlo: "#1a1a1a", punkt: "#2f9fe0" } },
+const CIEMNA = "32, 146, 214, 0.42";
+const JASNA = "255, 255, 255, 0.95";
+/** `x`: gdzie na szerokim ekranie stoi środek kształtu (za oknem z przykładem, raz po prawej, raz po lewej). */
+const SCENY: { ksztalt: (n: number) => number[]; x: number; barwy: Barwy }[] = [
+  { ksztalt: szkielet, x: 0.72, barwy: { tlo: "#1a1a1a", punkt: "#2f9fe0", poswiata: CIEMNA } },
+  { ksztalt: dymek, x: 0.705, barwy: { tlo: "#082d49", punkt: "#3fa6e2", poswiata: CIEMNA } },
+  { ksztalt: karty, x: 0.28, barwy: { tlo: "#cfe8f9", punkt: "#0b76b8", poswiata: JASNA } },
+  { ksztalt: koperty, x: 0.715, barwy: { tlo: "#086aa9", punkt: "#93cff3", poswiata: CIEMNA } },
+  { ksztalt: telefon, x: 0.32, barwy: { tlo: "#082d49", punkt: "#3fa6e2", poswiata: CIEMNA } },
+  { ksztalt: wykres, x: 0.68, barwy: { tlo: "#e9f4fc", punkt: "#0b76b8", poswiata: JASNA } },
+  { ksztalt: gotowyDom, x: 0.73, barwy: { tlo: "#1a1a1a", punkt: "#2f9fe0", poswiata: CIEMNA } },
 ];
+const OSTATNIA = SCENY.length - 1;
 
 const RUCH = 1900; // układanie punktów w nowy kształt (ms)
-const KOLOR = 1200; // przejście tła w nowy kolor (ms)
+const KOLOR = 950; // przejście tła w nowy kolor (ms)
 const wygladz = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 
 export default function Swiatlo() {
@@ -61,7 +66,8 @@ export default function Swiatlo() {
       h = canvas.clientHeight;
       canvas.width = Math.round(w * dpr);
       canvas.height = Math.round(h * dpr);
-      if (spokojnie) rysuj(performance.now());
+      // Zmiana rozmiaru czyści płótno na czarno, więc od razu rysujemy je na nowo.
+      rysuj(performance.now());
     };
 
     function rysuj(teraz: number) {
@@ -69,13 +75,13 @@ export default function Swiatlo() {
       const minelo = spokojnie ? 1e6 : teraz - start;
       const { barwy } = SCENY[scena];
       const waski = w < 900;
-      const cx = waski ? w * 0.5 : w * (scena === 0 ? 0.72 : 0.73);
-      const skala = waski ? Math.min(w * 0.34, h * 0.17) * (scena === 0 ? 1.35 : 1) : Math.min(w * 0.2, h * (scena === 0 || scena === 5 ? 0.42 : 0.27));
-      let cy = h * (scena === 0 || scena === 5 ? 0.5 : 0.36);
+      const cx = waski ? w * 0.5 : w * SCENY[scena].x;
+      const skala = waski ? Math.min(w * 0.34, h * 0.17) * (scena === 0 ? 1.35 : 1) : Math.min(w * (scena === 0 || scena === OSTATNIA ? 0.2 : w < 1200 ? 0.26 : 0.3), h * 0.42);
+      let cy = h * 0.5;
       if (waski) {
         // Na telefonie kształt stoi nad nagłówkiem i odjeżdża razem z nim, więc nie zasłania tekstu.
         const nagl = teksty[scena]?.getBoundingClientRect().top ?? h;
-        cy = scena === 0 ? h * 0.66 : Math.min(h * 0.26, nagl - skala * 1.25);
+        cy = scena === 0 ? Math.max(h * 0.66, (teksty[0]?.getBoundingClientRect().bottom ?? 0) + skala * 1.05) : Math.min(h * 0.26, nagl - skala * 1.25);
         const e = wygladz(Math.min(1, minelo / KOLOR));
         cy += (Math.max(cyOd, -skala) - cy) * (1 - e);
       }
@@ -86,21 +92,27 @@ export default function Swiatlo() {
       ctx.fillStyle = SCENY[poprzednia].barwy.tlo;
       ctx.fillRect(0, 0, w, h);
       const k = Math.min(1, minelo / KOLOR);
-      ctx.globalAlpha = wygladz(k);
+      // Nowy kolor rozlewa się kołem od środka kształtu.
       ctx.fillStyle = barwy.tlo;
-      ctx.fillRect(0, 0, w, h);
+      if (k < 1) {
+        ctx.beginPath();
+        ctx.arc(cx, cy, wygladz(k) * Math.hypot(Math.max(cx, w - cx), Math.max(cy, h - cy)), 0, Math.PI * 2);
+        ctx.fill();
+      } else ctx.fillRect(0, 0, w, h);
 
       // Poświata za kształtem.
       const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, skala * 2.3);
-      g.addColorStop(0, "rgba(32, 146, 214, 0.36)");
-      g.addColorStop(1, "rgba(32, 146, 214, 0)");
-      ctx.globalAlpha = 1;
+      const [cr, cg, cb] = barwy.poswiata.split(",");
+      g.addColorStop(0, `rgba(${barwy.poswiata})`);
+      g.addColorStop(1, `rgba(${cr}, ${cg}, ${cb}, 0)`);
+      ctx.globalAlpha = wygladz(k);
       ctx.fillStyle = g;
       ctx.fillRect(0, 0, w, h);
+      ctx.globalAlpha = 1;
       ctx.fillStyle = barwy.punkt;
 
       if (!spokojnie) obrot += (mysz * 0.18 - obrot) * 0.05;
-      const kat = (scena === 0 || scena === 5 ? 0.62 : 0.1) + (spokojnie ? 0 : Math.sin(teraz / 5200) * 0.16) + obrot;
+      const kat = (scena === 0 || scena === OSTATNIA ? 0.62 : 0.1) + (spokojnie ? 0 : Math.sin(teraz / 5200) * 0.16) + obrot;
       const c = Math.cos(kat);
       const s = Math.sin(kat);
       const pion = 0.2;

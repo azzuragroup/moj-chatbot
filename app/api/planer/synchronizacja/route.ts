@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { getCurrentUser } from "@/lib/supabase/server";
 import { isAdminEmail } from "@/lib/admin";
 import { planFolderEnabled } from "@/lib/planFolder";
@@ -13,10 +14,12 @@ export async function POST(req: Request) {
   if (!isAdminEmail(user.email)) return new Response("Brak dostępu.", { status: 403 });
   // Wymagany JSON: zwykły formularz z obcej strony go nie wyśle.
   if (!req.headers.get("content-type")?.startsWith("application/json")) return Response.json({ ok: false, message: "Nieprawidłowe zapytanie." }, { status: 415 });
+  const parsed = z.strictObject({ etap: z.enum(["plany", "wszystko"]) }).safeParse(await req.json().catch(() => null));
+  if (!parsed.success) return Response.json({ ok: false, message: "Nieprawidłowe dane." }, { status: 400 });
   if (running) return Response.json({ ok: false, message: "Synchronizacja już trwa w innym oknie." }, { status: 409 });
   running = true;
   try {
-    return Response.json({ ok: true, ...(await syncStep()) });
+    return Response.json({ ok: true, ...(await syncStep(parsed.data.etap)) });
   } catch (e) {
     return Response.json({ ok: false, message: e instanceof Error ? e.message : "Synchronizacja się nie udała." }, { status: 502 });
   } finally {

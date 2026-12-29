@@ -5,7 +5,7 @@ import { link, readdir, readFile, realpath, rename, rm, stat, writeFile } from "
 import { homedir } from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
-import { addPost, describeMonth, fileKey, freeName, isMonthFolder, MAX_PLAN_BYTES, MEDIA_TYPES, mergeApprovals, monthKey, parseContentPlan, pickMonth, removePost, type NewPost, type PostChange } from "./contentPlanCore";
+import { addPost, describeMonth, fileKey, freeName, isMonthFolder, MAX_PLAN_BYTES, MEDIA_TYPES, mergeApprovals, monthKey, parseContentPlan, pickMonth, putDrafts, removePost, type DraftPost, type NewPost, type PostChange } from "./contentPlanCore";
 
 /**
  * Folder Dokumenty/Azzura-Studio na komputerze, na którym działa aplikacja (http://localhost:3000).
@@ -91,7 +91,7 @@ export async function loadMonth(wanted: string | null) {
   // Zdjęcie użyte w innym miesiącu nie jest już „niewykorzystane”.
   const others = await Promise.all((await planFiles()).filter((f) => f.full !== file.full).map((f) => readPlan(f).catch(() => null)));
   const usedElsewhere = others.flatMap((p) => (p?.ok ? p.plan.posty : []));
-  return { ...describeMonth({ month, months, plan: parsed.plan, files, earlier: [], usedElsewhere }), online: false };
+  return { ...describeMonth({ month, months, plan: parsed.plan, files, usedElsewhere }), online: false };
 }
 
 /** Zdjęcie albo film ze wspólnych folderów, po samej nazwie. */
@@ -115,6 +115,21 @@ export async function photosIn(folder?: string) {
 export async function photoForWeb(full: string) {
   const { default: sharp } = await import("sharp");
   return sharp(await onlyStudio(full)).rotate().resize(1600, 1600, { fit: "inside", withoutEnlargement: true }).webp({ quality: 88 }).toBuffer();
+}
+
+/** Zdjęcie do wersji online: najwyżej 2000 px, a PNG 1600 px i z mniejszą liczbą kolorów, bo waży kilka razy więcej. Format zostaje ten sam. Bierzemy mniejszy z dwóch plików. Oryginał zostaje bez zmian. */
+export async function photoForCloud(full: string) {
+  const original = await readFile(await onlyStudio(full));
+  try {
+    const { default: sharp } = await import("sharp");
+    const side = /\.png$/i.test(full) ? 1600 : 2000;
+    // Lekko uszkodzony plik też się wczyta, tak jak w przeglądarce.
+    const image = sharp(await onlyStudio(full), { limitInputPixels: 600_000_000, failOn: "none" }).rotate().resize(side, side, { fit: "inside", withoutEnlargement: true });
+    const small = await (/\.png$/i.test(full) ? image.png({ palette: true, quality: 92 }) : /\.webp$/i.test(full) ? image.webp({ quality: 82 }) : image.jpeg({ quality: 80, mozjpeg: true })).toBuffer();
+    return small.length < original.length ? small : original;
+  } catch {
+    return original;
+  }
 }
 
 /** Mała wersja zdjęcia do list i galerii. Gdy się nie uda: null i idzie oryginał. */
@@ -141,6 +156,26 @@ export const createPost = async (month: string, post: NewPost) =>
 
 /** Usuwa z planu tylko rolkę dodaną w Planerze. Zdjęcia i filmy zostają w folderze. */
 export const deletePost = (month: string, id: string) => editPlanFile(month, (text) => removePost(text, id));
+
+/** Szkice rozpisanego miesiąca. Bez pliku planu na ten miesiąc: zakłada go. */
+export async function saveDrafts(month: string, drafts: DraftPost[]) {
+  if ((await planMonths()).some((m) => fileKey(m) === fileKey(month))) return editPlanFile(month, (text) => putDrafts(text, month, drafts));
+  const first = putDrafts(null, month, drafts);
+  return first.ok ? createPlanFile(month, first.text) : first;
+}
+
+/** Nowy plik planu miesiąca. Istniejącego nie nadpisze. */
+export async function createPlanFile(month: string, text: string) {
+  const dir = await subfolder("Plan");
+  if (!dir || !isMonthFolder(month)) return { ok: false as const, message: "W Azzura-Studio brakuje folderu „Plan”." };
+  await onlyStudio(dir);
+  try {
+    await writeFile(path.join(dir, `${month.normalize("NFC")}.json`), text, { flag: "wx" });
+    return { ok: true as const };
+  } catch {
+    return { ok: false as const, message: "Nie udało się założyć planu tego miesiąca. Spróbuj ponownie." };
+  }
+}
 
 type Edited = { ok: true; text: string } | { ok: false; message: string };
 export function editPlanFile(month: string, edit: (text: string) => Edited | Promise<Edited>) {

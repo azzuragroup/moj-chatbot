@@ -12,14 +12,12 @@ const TABS = [
 ] as const satisfies readonly (readonly [Channel, string])[];
 
 /** Szkic z katalogu pokazany jak gotowy wpis: zdjęcie produktu, tekst i kopiowanie. Osobno dla każdego kanału. */
-export default function DraftPreview({ texts, wood, kiedy, nazwa, photos, start, onAdd }: { texts: Record<"linkedin" | "instagram" | "tiktok", string>; wood: boolean; kiedy: string; nazwa: string; photos: Photo[]; /** Numer pierwszego zdjęcia, żeby wpisy obok siebie nie miały tego samego. */ start: number; /** Dopisuje szkic do planu miesiąca. Zwraca komunikat. Bez dostępu do planu: brak przycisku. */ onAdd?: (kanal: Channel, konto: string, tekst: string, zdjecie?: string) => Promise<string> }) {
+export default function DraftPreview({ texts, wood, kiedy, nazwa, photos, start }: { texts: Record<"linkedin" | "instagram" | "tiktok", string>; wood: boolean; kiedy: string; nazwa: string; photos: Photo[]; /** Numer pierwszego zdjęcia, żeby wpisy obok siebie nie miały tego samego. */ start: number }) {
   const [tab, setTab] = useState<(typeof TABS)[number][0]>("instagram");
   const [at, setAt] = useState(start);
   const [note, setNote] = useState("");
   const photo = photos[at % photos.length];
   const text = texts[tab];
-  const konto = wood && tab === "instagram" ? "dragonwood.pl" : tab === "instagram" ? "azzuragroup" : tab === "tiktok" ? "konto do podłączenia" : "Azzura Group";
-  const [adding, setAdding] = useState(false);
 
   async function copy() {
     try {
@@ -51,20 +49,6 @@ export default function DraftPreview({ texts, wood, kiedy, nazwa, photos, start,
         <button type="button" className="inline-btn" onClick={copy}>
           {tab === "tiktok" ? "Skopiuj scenariusz" : "Skopiuj treść"}
         </button>
-        {onAdd && (
-          <button
-            type="button"
-            className="button-secondary inline-btn"
-            disabled={adding}
-            onClick={async () => {
-              setAdding(true);
-              setNote(await onAdd(tab, konto, text, photo?.name));
-              setAdding(false);
-            }}
-          >
-            {adding ? "Dodaję…" : "Dodaj do planu"}
-          </button>
-        )}
         {photo && (
           <a className="post-export-link" href={photo.url.startsWith("/api/") ? `${photo.url}&pobierz=1` : photo.url} download={photo.name}>
             Pobierz zdjęcie

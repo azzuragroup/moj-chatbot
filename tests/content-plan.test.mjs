@@ -1,7 +1,7 @@
 // Testy planu treści z folderu: sprawdzenie pliku, kolejność, blokada zatwierdzenia. Bez sieci.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { addPost, effectsFor, cloudFileName, cloudKey, formatOf, leftoverMaterials, mergePlans, reelFiles, suggestFormat, visibleScenes, mixEffects, monthKey, newPostSchema, removePost, applyScenes, changesSchema, freeName, initialReel, joinHashtags, looksLikeMedia, reelLength, safeMediaName, sceneAt, splitHashtags, tidyHashtags, fileKey, findPlanFile, productPhotos, materialFolders, isMonthFolder, mergeApprovals, newMaterials, parseRange, pickMonth, parseContentPlan, postProblems, postStatus } from "../lib/contentPlanCore.ts";
+import { addPost, effectsFor, cloudFileName, cloudKey, formatOf, putDrafts, isFinished, finishedFiles, monthFolder, draftsSchema, mergePlans, reelFiles, suggestFormat, visibleScenes, mixEffects, monthKey, newPostSchema, removePost, applyScenes, changesSchema, freeName, initialReel, joinHashtags, looksLikeMedia, reelLength, safeMediaName, sceneAt, splitHashtags, tidyHashtags, fileKey, findPlanFile, productPhotos, materialFolders, isMonthFolder, mergeApprovals, newMaterials, parseRange, pickMonth, parseContentPlan, postProblems, postStatus } from "../lib/contentPlanCore.ts";
 
 const post = (x = {}) => ({ id: "1", data: "2027-01-05", godzina: "08:00", kanal: "linkedin", konto: "Azzura Group", tytul: "T", tekst: "Tekst", pliki: ["a.jpg"], ...x });
 const parse = (...posty) => parseContentPlan(JSON.stringify({ nazwa: "Plan", posty }));
@@ -211,20 +211,13 @@ test("harmonogram: nowy post ma inny format niż sąsiednie na tym samym profilu
   assert.equal(suggestFormat(posty, kiedy("2027-01-06", { kanal: "tiktok" })), "rolka");
 });
 
-test("wcześniejsze miesiące: zostają tylko materiały nieużyte w żadnym planie", () => {
-  const plik = (name, sub = "Materiały", at = 1) => ({ name, webkitRelativePath: `01 Styczeń 2027/${sub}/${name}`, lastModified: at });
-  const styczen = { month: "01 Styczeń 2027", files: [plik("uzyte.jpg"), plik("wolne.jpg"), plik("nowsze.mp4", "Materiały", 9), plik("mam-juz.jpg"), plik("gotowe.jpg", "Gotowe grafiki i filmy"), plik("notatki.md")] };
-  assert.deepEqual(leftoverMaterials([styczen], [post({ pliki: ["Uzyte.jpg"] })], ["mam-juz.jpg"]), [
-    { month: "01 Styczeń 2027", name: "nowsze.mp4" },
-    { month: "01 Styczeń 2027", name: "wolne.jpg" },
-  ]);
-});
-
 test("nazwa pliku w zasobniku: bez polskich liter i z powrotem taka sama", () => {
-  const key = cloudKey("01 Styczeń 2027", "materialy", "Świerk opalany (2).jpg");
-  assert.match(key, /^2027-01\/materialy\/[A-Za-z0-9_-]+$/);
-  assert.equal(cloudFileName(key.split("/").pop()), "Świerk opalany (2).jpg");
-  assert.equal(cloudFileName(cloudKey("01 Styczeń 2027", "materialy", "../tajne").split("/").pop()), null);
+  const key = cloudKey("materialy", "Świerk opalany (2).jpg", "Płyty HPL");
+  assert.match(key, /^wspolne\/materialy\/[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/);
+  assert.deepEqual(cloudFileName(key.split("/").pop()), { name: "Świerk opalany (2).jpg", podfolder: "Płyty HPL" });
+  assert.deepEqual(cloudFileName(cloudKey("gotowe", "a.jpg").split("/").pop()), { name: "a.jpg", podfolder: "" });
+  assert.equal(cloudFileName(cloudKey("materialy", "../tajne").split("/").pop()), null);
+  assert.equal(cloudFileName(cloudKey("materialy", "a.jpg", "../x").split("/").pop()), null);
   assert.equal(cloudFileName(".emptyFolderPlaceholder"), null);
 });
 
@@ -289,4 +282,37 @@ test("kreator: styl zmienia wygląd, a zdjęcia i napisy zostają", async () => 
     assert.ok(sceny.every((s) => s.sekundy >= 1 && s.sekundy <= 20));
   }
   assert.equal(reelLength(withLength([scena("a.jpg")], 60)), 20, "jedna scena ma najwyżej 20 s");
+});
+
+test("rozpisany miesiąc zapisuje się w planie, a ponowne rozpisanie nie rusza zatwierdzonych", () => {
+  assert.equal(monthFolder("2027-03"), "03 Marzec 2027");
+  const szkic = (dzien, tekst) => ({ id: `nowa-k202703${dzien}i`, data: `2027-03-${dzien}`, godzina: "18:00", kanal: "instagram", konto: "azzuragroup", format: "karuzela", tytul: "Fibrex", tekst, pliki: ["a.jpg", "b.jpg"] });
+  const month = "03 Marzec 2027";
+  assert.ok(draftsSchema.safeParse({ miesiac: month, posty: [szkic("01", "x")] }).success);
+  assert.equal(draftsSchema.safeParse({ miesiac: "../inny", posty: [szkic("01", "x")] }).success, false);
+  assert.equal(draftsSchema.safeParse({ miesiac: month, posty: [{ ...szkic("01", "x"), id: "1" }] }).success, false);
+  const first = putDrafts(null, month, [szkic("01", "raz"), szkic("03", "raz")]);
+  assert.ok(first.ok);
+  const plan = JSON.parse(first.text);
+  assert.equal(plan.nazwa, "Marzec 2027");
+  assert.deepEqual(plan.posty[0].rolka.sceny.map((s) => s.plik), ["a.jpg", "b.jpg"]);
+  assert.equal(postStatus(parseContentPlan(first.text).plan.posty[0]), "sprawdz");
+  plan.posty[0].zatwierdzony = true;
+  plan.posty.push(post({ id: "reczny", data: "2027-03-05" }));
+  const second = putDrafts(JSON.stringify(plan), month, [szkic("01", "dwa"), szkic("03", "dwa"), szkic("08", "dwa")]);
+  assert.deepEqual(JSON.parse(second.text).posty.map((p) => [p.id, p.tekst]), [["nowa-k20270301i", "raz"], ["nowa-k20270303i", "dwa"], ["reczny", "Tekst"], ["nowa-k20270308i", "dwa"]]);
+  // Post poprawiony, ale niezatwierdzony, też zostaje.
+  const poprawiony = mergeApprovals(first.text, [{ id: "nowa-k20270301i", zatwierdzony: false, tekst: "moja poprawka" }], month);
+  assert.equal(JSON.parse(putDrafts(poprawiony.text, month, [szkic("01", "trzy")]).text).posty[0].tekst, "moja poprawka");
+  assert.equal(putDrafts(null, "04 Kwiecień 2027", [szkic("01", "x")]).ok, false, "dzień z innego miesiąca");
+});
+
+test("zakończony miesiąc: z internetu schodzą tylko jego własne pliki", () => {
+  assert.equal(isFinished("01 Styczeń 2027", "2027-01-31"), false);
+  assert.equal(isFinished("01 Styczeń 2027".normalize("NFD"), "2027-02-01"), true);
+  assert.equal(isFinished("12 Grudzień 2026", "2027-01-01"), true);
+  assert.equal(isFinished("02 Luty 2027", "2027-01-31"), false);
+  const styczen = [post({ pliki: ["Stary.jpg", "Wspolny.jpg"], rolka: { napisy: "dol", sceny: [], film: "rolka-01.mp4" } })];
+  assert.deepEqual([...finishedFiles(styczen, [post({ pliki: ["wspolny.JPG"] })])], ["stary.jpg", "rolka-01.mp4"]);
+  assert.deepEqual([...finishedFiles([], styczen)], []);
 });

@@ -66,8 +66,6 @@ export default function ReelEditor({
   media,
   library,
   folders,
-  older,
-  onBorrow,
   inFolder,
   online,
   onChange,
@@ -82,9 +80,6 @@ export default function ReelEditor({
   library: string[];
   /** Podfoldery „Materiały”, czyli produkty. */
   folders: Record<string, string[]>;
-  /** Niewykorzystane pliki z wcześniejszych miesięcy. */
-  older: { month: string; name: string; url: string }[];
-  onBorrow: (file: { month: string; name: string }) => Promise<Added>;
   inFolder: boolean;
   /** Pliki zapisują się w wersji online, a nie w folderze na komputerze. */
   online: boolean;
@@ -124,7 +119,6 @@ export default function ReelEditor({
   // Scena, której zdjęcie zmieniamy. Bez niej nowy plik trafia na koniec.
   const [swap, setSwap] = useState<number | null>(null);
   const [gallery, setGallery] = useState(false);
-  const [oldOnes, setOldOnes] = useState(false);
   const [ask, setAsk] = useState("");
   // Rośnie po wczytaniu zdjęcia albo krojów, żeby odświeżyć miniatury stylów.
   const [fresh, setFresh] = useState(0);
@@ -315,16 +309,6 @@ export default function ReelEditor({
     const problem = await onCopy(copyProfile);
     setBusy("");
     if (problem) setError(problem);
-  }
-
-  async function takeOlder(file: { month: string; name: string }) {
-    setError("");
-    setBusy("Kopiuję plik do tego miesiąca…");
-    const reply = await onBorrow(file);
-    setBusy("");
-    if (!reply.ok) return setError(reply.message);
-    insert([reply.name]);
-    setOldOnes(false);
   }
 
   /** Czeka, aż wczytają się wszystkie zdjęcia, żeby żadna plansza ani scena nie zapisała się pusta. */
@@ -810,11 +794,6 @@ export default function ReelEditor({
                 void addOwn(files);
               }}
             />
-            {older.length > 0 && (
-              <button type="button" className="button-secondary" aria-expanded={oldOnes} disabled={locked} onClick={() => setOldOnes(!oldOnes)}>
-                Z wcześniejszych miesięcy ({older.length})
-              </button>
-            )}
             {swap !== null && (
               <button type="button" className="button-secondary" onClick={() => { setSwap(null); setGallery(false); }}>
                 Anuluj
@@ -823,20 +802,6 @@ export default function ReelEditor({
           </div>
           <p className="note">Możesz też przeciągnąć pliki na ten post. JPG, PNG, WebP, MP4, MOV albo WebM, najwyżej {online ? 50 : 200} MB.</p>
           {gallery && <Gallery library={library} folders={folders} media={media} disabled={locked || (swap === null && format !== "post" && reel.sceny.length >= MAX_SCENES)} onPick={(n) => insert([n])} />}
-          {oldOnes && (
-            <>
-              <p className="note">Tych plików nie ma jeszcze w żadnym poście. Kliknięty plik skopiuje się do materiałów tego miesiąca.</p>
-              <ul className="reel-gallery">
-                {older.map((x) => (
-                  <li key={`${x.month}/${x.name}`}>
-                    <button type="button" title={`${x.name} (${x.month.slice(3)})`} aria-label={`Wybierz ${x.name}, ${x.month.slice(3)}`} disabled={locked || (swap === null && format !== "post" && reel.sceny.length >= MAX_SCENES)} onClick={() => takeOlder(x)}>
-                      {isVideo(x.name) ? <video src={`${x.url}#t=0.5`} muted playsInline preload="metadata" /> : <Thumb url={x.url} />}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </>
-          )}
         </section>
 
         {p.uwaga && <p className="content-post-hint">Sprawdź: {p.uwaga}</p>}
