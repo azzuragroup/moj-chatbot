@@ -1,5 +1,5 @@
 import type { Reel, Scene } from "./contentPlanCore";
-import { cover, drawLogo, fit, headline, house, product, sizeOf, subline, upper, wrap, type ReelAsset, type ReelStyle } from "./reelDraw";
+import { cover, drawLogo, fit, headline, house, product, sizeOf, subline, upper, wrap, type ReelAsset, type ReelStyle, type Tech } from "./reelDraw";
 
 /**
  * Plansze posta i karuzeli 4:5 (1080 × 1350). Te same zdjęcia i napisy co w rolce, ale ułożone jako grafika, bez ruchu.
@@ -7,8 +7,6 @@ import { cover, drawLogo, fit, headline, house, product, sizeOf, subline, upper,
  */
 export const SLIDE_W = 1080;
 export const SLIDE_H = 1350;
-const NIGHT = "#1a1a1a";
-const LIGHT = "#f4f4f4";
 const STILL = 99; // chwila, w której wszystkie animacje napisów są już skończone
 
 export type SlideSpot = { index: number; count: number };
@@ -24,12 +22,12 @@ function guide(ctx: CanvasRenderingContext2D, { index, count }: SlideSpot, style
   const label = `${index + 1}/${count}`;
   const w = ctx.measureText(label).width + 44;
   if (onPhoto) {
-    ctx.fillStyle = style.tech ? NIGHT : "rgba(27,21,18,0.7)";
+    ctx.fillStyle = style.tech ? style.tech.night : "rgba(27,21,18,0.7)";
     ctx.beginPath();
     ctx.roundRect(SLIDE_W - 60 - w, 62, w, 66, style.tech ? 8 : 33);
     ctx.fill();
   }
-  ctx.fillStyle = onDark || onPhoto ? "#fff" : style.tech ? NIGHT : style.bg;
+  ctx.fillStyle = onDark || onPhoto ? "#fff" : style.tech ? style.tech.night : style.bg;
   ctx.fillText(label, SLIDE_W - 60 - w / 2, 109);
   if (index < count - 1) {
     const x = SLIDE_W - 110;
@@ -53,10 +51,10 @@ function guide(ctx: CanvasRenderingContext2D, { index, count }: SlideSpot, style
   ctx.restore();
 }
 
-function night(ctx: CanvasRenderingContext2D) {
+function night(ctx: CanvasRenderingContext2D, tech: Tech) {
   const g = ctx.createLinearGradient(0, 0, 0, SLIDE_H);
-  g.addColorStop(0, "#2a2a2a");
-  g.addColorStop(0.5, NIGHT);
+  g.addColorStop(0, tech.nightTop);
+  g.addColorStop(0.5, tech.night);
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, SLIDE_W, SLIDE_H);
 }
@@ -64,7 +62,7 @@ function night(ctx: CanvasRenderingContext2D) {
 /** Słowo wypełnione zdjęciem, powtórzone w rzędach. */
 function word(ctx: CanvasRenderingContext2D, s: Scene, a: ReelAsset, style: ReelStyle) {
   if (style.tech) {
-    night(ctx);
+    night(ctx, style.tech);
     house(ctx, 760, 150, 1, 0.7, 0.13);
     drawLogo(ctx, 70, 60, 120);
   } else {
@@ -94,10 +92,10 @@ function word(ctx: CanvasRenderingContext2D, s: Scene, a: ReelAsset, style: Reel
 }
 
 /** Azzura Group: układy ze strony azzuragroup.com. */
-function techSlide(ctx: CanvasRenderingContext2D, s: Scene, a: ReelAsset, where: Reel["napisy"], style: ReelStyle, tech: NonNullable<ReelStyle["tech"]>, spot: SlideSpot) {
+function techSlide(ctx: CanvasRenderingContext2D, s: Scene, a: ReelAsset, where: Reel["napisy"], style: ReelStyle, tech: Tech, spot: SlideSpot) {
   const button = spot.count > 1 && spot.index === spot.count - 1;
   if (s.efekt === "plakat") {
-    night(ctx);
+    night(ctx, tech);
     drawLogo(ctx, 70, 60, 120);
     const end = subline(ctx, s.maly, 70, headline(ctx, s.duzy, 70, 225, SLIDE_W - 140, 150, 3, "#fff", tech, style, STILL, false) + 6, "#e4e4e7", tech, style, 1, button);
     const top = Math.max(620, end + 24);
@@ -112,12 +110,12 @@ function techSlide(ctx: CanvasRenderingContext2D, s: Scene, a: ReelAsset, where:
     return guide(ctx, spot, style, true, false);
   }
   if (s.efekt === "ramka") {
-    ctx.fillStyle = LIGHT;
+    ctx.fillStyle = tech.light;
     ctx.fillRect(0, 0, SLIDE_W, SLIDE_H);
-    ctx.fillStyle = NIGHT;
+    ctx.fillStyle = tech.night;
     ctx.fillRect(0, 0, SLIDE_W, 200);
     drawLogo(ctx, 70, 40, 120);
-    const from = subline(ctx, s.maly, 70, headline(ctx, s.duzy, 70, 245, SLIDE_W - 140, 124, 2, NIGHT, tech, style, STILL, false), "#52525b", tech, style, 1, button) + 16;
+    const from = subline(ctx, s.maly, 70, headline(ctx, s.duzy, 70, 245, SLIDE_W - 140, 124, 2, tech.night, tech, style, STILL, false), "#52525b", tech, style, 1, button) + 16;
     const bw = SLIDE_W - 120;
     const bh = SLIDE_H - 60 - from;
     ctx.save();
@@ -133,7 +131,7 @@ function techSlide(ctx: CanvasRenderingContext2D, s: Scene, a: ReelAsset, where:
     if (cutout(s)) {
       const g = ctx.createLinearGradient(60, from, 60 + bw, from + bh);
       g.addColorStop(0, "#d4d4d8");
-      g.addColorStop(1, LIGHT);
+      g.addColorStop(1, tech.light);
       ctx.fillStyle = g;
       ctx.fillRect(60, from, bw, bh);
       product(ctx, a, 130, from + 45, bw - 140, bh - 90, STILL);
@@ -144,7 +142,7 @@ function techSlide(ctx: CanvasRenderingContext2D, s: Scene, a: ReelAsset, where:
   cover(ctx, a, 0, 0, SLIDE_W, SLIDE_H);
   ctx.textAlign = "left";
   ctx.letterSpacing = "-3px";
-  const big = s.duzy.trim() ? fit(ctx, s.duzy, style.big, SLIDE_W - 220, 3, 120) : { size: 0, lines: [] as string[] };
+  const big = s.duzy.trim() ? fit(ctx, s.duzy, style.big, SLIDE_W - 220, 3, 120 * (style.scale ?? 1)) : { size: 0, lines: [] as string[] };
   const lh = big.size * 1.3;
   ctx.font = style.small.replace("SIZE", "52px");
   ctx.letterSpacing = "-1px";
@@ -160,7 +158,7 @@ function techSlide(ctx: CanvasRenderingContext2D, s: Scene, a: ReelAsset, where:
   };
   ctx.font = style.big.replace("SIZE", `${big.size}px`);
   ctx.letterSpacing = "-3px";
-  big.lines.forEach((l) => plate(l, lh, big.size * 0.98, NIGHT));
+  big.lines.forEach((l) => plate(l, lh, big.size * 0.98, tech.night));
   ctx.font = style.small.replace("SIZE", "52px");
   ctx.letterSpacing = "-1px";
   under.forEach((l) => plate(l, 86, 60, tech.accent));
@@ -191,7 +189,7 @@ function warmSlide(ctx: CanvasRenderingContext2D, s: Scene, a: ReelAsset, where:
     const poster = s.efekt === "plakat";
     ctx.fillStyle = poster ? style.bg : style.paper;
     ctx.fillRect(0, 0, SLIDE_W, SLIDE_H);
-    const end = text(title.trim() ? fit(ctx, title, style.big, SLIDE_W - 200, poster ? 3 : 2, poster ? 116 : 88) : none, 160, poster ? "#fff" : style.bg, poster ? style.ink : style.bg);
+    const end = text(title.trim() ? fit(ctx, title, style.big, SLIDE_W - 200, poster ? 3 : 2, (poster ? 116 : 88) * (style.scale ?? 1)) : none, 160, poster ? "#fff" : style.bg, poster ? style.ink : style.bg);
     const top = Math.max(poster ? 520 : 400, end + 60);
     if (poster) cover(ctx, a, 0, top, SLIDE_W, SLIDE_H - top);
     else {
@@ -209,7 +207,7 @@ function warmSlide(ctx: CanvasRenderingContext2D, s: Scene, a: ReelAsset, where:
     ctx.drawImage(a, (SLIDE_W - w * k) / 2, (SLIDE_H - h * k) / 2, w * k, h * k);
   } else cover(ctx, a, 0, 0, SLIDE_W, SLIDE_H);
   if (title.trim() || s.maly.trim()) {
-    const big = title.trim() ? fit(ctx, title, style.big, SLIDE_W - 200, 3, 92) : none;
+    const big = title.trim() ? fit(ctx, title, style.big, SLIDE_W - 200, 3, 92 * (style.scale ?? 1)) : none;
     ctx.font = small;
     ctx.letterSpacing = "0px";
     const height = big.lines.length * big.size * 1.16 + 14 + wrap(ctx, s.maly, SLIDE_W - 260).length * 66;

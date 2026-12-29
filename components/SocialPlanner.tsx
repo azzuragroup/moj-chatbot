@@ -145,6 +145,8 @@ export default function SocialPlanner() {
 
   // Każdy dopisany szkic wczytuje listę postów od nowa.
   const [added, setAdded] = useState(0);
+  // Post z planu otwarty na całą stronę: szkice z katalogu czekają schowane.
+  const [postOpen, setPostOpen] = useState(false);
 
   /** Szkic z katalogu → post w planie miesiąca, niezatwierdzony. Dalej poprawia się go jak każdy inny. */
   async function addToPlan(data: string, tytul: string, kanal: Channel, konto: string, tekst: string, zdjecie?: string): Promise<string> {
@@ -253,7 +255,8 @@ export default function SocialPlanner() {
   return (
     <main className="page page-wide">
       <AppHeader />
-      <ContentPlan odswiez={added} />
+      <ContentPlan odswiez={added} onOpen={setPostOpen} />
+      <div hidden={postOpen}>
       <h2>Nowe szkice z katalogu</h2>
       <p style={{ color: "var(--muted)", marginTop: 0 }}>
         Cały miesiąc od razu: 3 posty w tygodniu (pon., śr., pt.), każdy z produktem z katalogu Azzura Group i tekstem na
@@ -344,6 +347,7 @@ export default function SocialPlanner() {
           </p>
         </section>
       )}
+      </div>
     </main>
   );
 }

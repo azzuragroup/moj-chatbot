@@ -34,6 +34,8 @@ import { drawReel, loadLogo, recordReel, REEL_H, REEL_W, syncVideos, type ReelAs
 import { drawSlide, SLIDE_H, SLIDE_W } from "@/lib/slideDraw";
 import type { z } from "zod";
 import DictateButton from "./DictateButton";
+import PostExport from "./PostExport";
+import ReelCreator from "./ReelCreator";
 import { firstMoment, loadFonts, lookOf, reelStyle } from "./reelStyle";
 
 type Added = { ok: true; name: string } | { ok: false; message: string };
@@ -73,6 +75,7 @@ export default function ReelEditor({
   onAdd,
   onCopy,
   onRemove,
+  onApprove,
 }: {
   post: ContentPost;
   media: Record<string, string>;
@@ -94,6 +97,8 @@ export default function ReelEditor({
   onCopy: (profil: number) => Promise<string>;
   /** Tylko dla posta dodanego w Planerze. */
   onRemove?: () => void;
+  /** Zatwierdza post i przechodzi do następnego albo cofa zatwierdzenie. */
+  onApprove: () => void;
 }) {
   const reel = useMemo(() => initialReel(p), [p]);
   const format = formatOf(p);
@@ -121,6 +126,8 @@ export default function ReelEditor({
   const [gallery, setGallery] = useState(false);
   const [oldOnes, setOldOnes] = useState(false);
   const [ask, setAsk] = useState("");
+  // Rośnie po wczytaniu zdjęcia albo krojów, żeby odświeżyć miniatury stylów.
+  const [fresh, setFresh] = useState(0);
   const [previous, setPrevious] = useState<Snapshot | null>(null);
   const [text, setText] = useState(() => splitHashtags(p.tekst));
 
@@ -134,7 +141,7 @@ export default function ReelEditor({
         const { sceny, napisy } = latest.current;
         const slides = visibleScenes(format, sceny);
         const index = slides.length ? sceneAt(slides, t).index : 0;
-        drawSlide(ctx, slides[index], napisy, assets.current.get(slides[index]?.plik ?? ""), reelStyle(look), { index, count: slides.length });
+        drawSlide(ctx, slides[index], napisy, assets.current.get(slides[index]?.plik ?? ""), reelStyle(look, latest.current), { index, count: slides.length });
         return;
       }
       if (!smallRef.current) {
@@ -142,7 +149,7 @@ export default function ReelEditor({
         smallRef.current.width = 108;
         smallRef.current.height = 192;
       }
-      drawReel(ctx, latest.current, assets.current, t, reelStyle(look), smallRef.current);
+      drawReel(ctx, latest.current, assets.current, t, reelStyle(look, latest.current), smallRef.current);
     },
     [look, format, isReel],
   );
@@ -161,6 +168,10 @@ export default function ReelEditor({
   useEffect(() => {
     latest.current = reel;
     const again = () => draw(timeRef.current);
+    const arrived = () => {
+      again();
+      setFresh((n) => n + 1);
+    };
     for (const { plik } of reel.sceny) {
       const url = media[fileKey(plik)];
       if (!url || assets.current.has(plik)) continue;
@@ -170,18 +181,18 @@ export default function ReelEditor({
         Object.assign(v, { crossOrigin: "anonymous", muted: true, playsInline: true, preload: "auto", loop: true, src: url, onerror: failed });
         v.onloadeddata = () => {
           syncVideos(latest.current, assets.current, timeRef.current, false);
-          again();
+          arrived();
         };
         v.onseeked = again;
         assets.current.set(plik, v);
       } else {
         const img = new Image();
-        Object.assign(img, { crossOrigin: "anonymous", onload: again, onerror: failed, src: url });
+        Object.assign(img, { crossOrigin: "anonymous", onload: arrived, onerror: failed, src: url });
         assets.current.set(plik, img);
       }
     }
     const style = reelStyle(look);
-    Promise.all([loadLogo(), loadFonts(style, reel.sceny)]).then(again, again);
+    Promise.all([loadLogo(), loadFonts(style, reel.sceny)]).then(arrived, arrived);
     again();
   }, [reel, media, draw, look]);
 
@@ -352,6 +363,20 @@ export default function ReelEditor({
     seek(Math.min(1, total));
   }
 
+  /** Gotowy styl z kreatora. Poprzedni wygląd można przywrócić, a film od razu pokazuje nowy. */
+  function applyStyle(next: Reel, nazwa: string) {
+    const before = snapshot();
+    setPlaying(false);
+    setReel(next);
+    setPrevious(before);
+    setNote(`Styl „${nazwa}” gotowy. Jeśli wolisz poprzedni, wybierz „Przywróć poprzednią”.`);
+    seek(isReel ? 0 : firstMoment(next.sceny, 0));
+    if (isReel) {
+      started.current = true;
+      setPlaying(true);
+    }
+  }
+
   /** Pusty układ w tym samym poście. Opis zostaje, a poprzedni układ można przywrócić. */
   function startOver() {
     const before = snapshot();
@@ -452,7 +477,7 @@ export default function ReelEditor({
       const ctx = canvas.getContext("2d")!;
       for (const [index, s] of shown.entries()) {
         setBusy(shown.length > 1 ? `Zapisuję planszę ${index + 1} z ${shown.length}…` : "Zapisuję grafikę…");
-        drawSlide(ctx, s, reel.napisy, assets.current.get(s.plik), reelStyle(look), { index, count: shown.length });
+        drawSlide(ctx, s, reel.napisy, assets.current.get(s.plik), reelStyle(look, reel), { index, count: shown.length });
         const file = await new Promise<Blob | null>((done) => canvas.toBlob(done, "image/jpeg", 0.93));
         if (!file) throw new Error("Nie udało się zrobić grafiki. Spróbuj ponownie.");
         const reply = await onExport(file, index + 1);
@@ -610,6 +635,8 @@ export default function ReelEditor({
           ))}
         </div>
         {format === "post" && reel.sceny.length > 1 && <p className="note">Post pokazuje pierwszą planszę. Pozostałe zdjęcia i napisy wrócą, gdy wybierzesz karuzelę albo rolkę.</p>}
+
+        {shown.length > 0 && <ReelCreator reel={reel} format={format} look={look} assets={assets} fresh={fresh} disabled={locked} onStyle={applyStyle} onChange={setReel} />}
 
         <section className="reel-box">
           <div className="reel-heading">
@@ -813,14 +840,9 @@ export default function ReelEditor({
         </section>
 
         {p.uwaga && <p className="content-post-hint">Sprawdź: {p.uwaga}</p>}
-        {problems.map((x) => (
-          <p key={x} className="content-post-hint">
-            {x}
-          </p>
-        ))}
-        <button type="button" className={p.zatwierdzony ? "button-secondary" : undefined} disabled={locked || (!p.zatwierdzony && problems.length > 0)} onClick={() => onChange({ zatwierdzony: !p.zatwierdzony })}>
-          {p.zatwierdzony ? "Cofnij zatwierdzenie" : "Zatwierdź"}
-        </button>
+        <PostExport post={p} media={media}>
+          <span className="note">{isReel ? "Film do pobrania powstanie po kliknięciu „Zrób film” pod podglądem." : "Grafiki do pobrania powstaną po kliknięciu przycisku pod podglądem."}</span>
+        </PostExport>
         <div className="reel-copy">
           <label>
             Ten sam post na innym profilu
@@ -841,6 +863,15 @@ export default function ReelEditor({
             Usuń ten post z planu
           </button>
         )}
+      </div>
+
+      <div className="reel-finish">
+        <div>
+          {problems.length > 0 ? problems.map((x) => <p key={x} className="content-post-hint">{x}</p>) : <p className="note">{p.zatwierdzony ? "Ten post jest zatwierdzony." : "Wszystko się zgadza? Zatwierdzenie niczego nie publikuje."}</p>}
+        </div>
+        <button type="button" className={p.zatwierdzony ? "button-secondary" : undefined} disabled={locked || (!p.zatwierdzony && problems.length > 0)} onClick={onApprove}>
+          {p.zatwierdzony ? "Cofnij zatwierdzenie" : "Zatwierdź i przejdź dalej"}
+        </button>
       </div>
     </article>
   );

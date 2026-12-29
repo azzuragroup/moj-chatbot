@@ -8,7 +8,7 @@ export const REEL_W = 1080;
 export const REEL_H = 1920;
 const FADE = 0.4;
 
-export type ReelStyle = { big: string; small: string; upper: boolean; smallColor: string; spacing: string; /** Tło plakatu i ramki oraz jasne tło pod literami ze zdjęcia. */ bg: string; paper: string; ink: string; /** Wygląd strony azzuragroup.com: grafit, biel, niebieski i logo. */ tech?: { accent: string }; /** Kolor ramki pod małym napisem (styl Azzura Group). */ box?: string };
+export type ReelStyle = { big: string; small: string; upper: boolean; smallColor: string; spacing: string; /** Tło plakatu i ramki oraz jasne tło pod literami ze zdjęcia. */ bg: string; paper: string; ink: string; /** Wygląd strony azzuragroup.com: grafit, biel, niebieski i logo. */ tech?: { accent: string; night: string; nightTop: string; light: string }; /** Mnożnik wielkości dużych napisów. */ scale?: number; /** Kolor ramki pod małym napisem (styl Azzura Group). */ box?: string };
 export type ReelAsset = HTMLImageElement | HTMLVideoElement;
 
 export const sizeOf = (a: ReelAsset) =>
@@ -53,10 +53,11 @@ function countUp(text: string, t: number) {
 
 export const upper = (text: string, style: ReelStyle) => (style.upper ? text.toLocaleUpperCase("pl") : text);
 
-type Tech = NonNullable<ReelStyle["tech"]>;
+/** Kolor #rrggbb z podaną widocznością. */
+const clear = (hex: string, alpha: number) => `rgba(${[1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(",")},${alpha})`;
+
+export type Tech = NonNullable<ReelStyle["tech"]>;
 type Place = { first: boolean; last: boolean };
-const NIGHT = "#1a1a1a";
-const LIGHT = "#f4f4f4";
 
 let logo: HTMLImageElement | null = null;
 /** Logo Azzura Group w rogu, jak na stronie. Rolka czeka na nie razem z krojami pisma. */
@@ -73,10 +74,10 @@ export function drawLogo(ctx: CanvasRenderingContext2D, x: number, y: number, h:
 }
 const brand = (ctx: CanvasRenderingContext2D) => drawLogo(ctx, 70, 110, 150);
 
-function dark(ctx: CanvasRenderingContext2D) {
+function dark(ctx: CanvasRenderingContext2D, tech: Tech) {
   const g = ctx.createLinearGradient(0, 0, 0, REEL_H);
-  g.addColorStop(0, "#2a2a2a");
-  g.addColorStop(0.5, NIGHT);
+  g.addColorStop(0, tech.nightTop);
+  g.addColorStop(0.5, tech.night);
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, REEL_W, REEL_H);
 }
@@ -164,7 +165,7 @@ export function headline(ctx: CanvasRenderingContext2D, text: string, x: number,
   ctx.letterSpacing = "-4px";
   const whole = glue(text);
   let accent = glue(accentOf(whole));
-  const { size, lines } = fit(ctx, whole, style.big, max - 40, rows, from);
+  const { size, lines } = fit(ctx, whole, style.big, max - 40, rows, from * (style.scale ?? 1));
   // Gdy wyróżnienie rozeszło się na dwie linie, zostaje samo ostatnie słowo.
   if (accent && !lines.some((l) => l.includes(accent))) accent = lines.at(-1)!.split(/[ \u00a0]/).at(-1)!;
   const lh = size * 1.16;
@@ -235,7 +236,7 @@ export function subline(ctx: CanvasRenderingContext2D, text: string, x: number, 
 
 /** Plakat: grafit jak góra strony, hasło i zdjęcie. Pierwsza scena ma trzy różne otwarcia: rysunek domu, zdjęcie na całym ekranie albo niebieski ekran. */
 function techPoster(ctx: CanvasRenderingContext2D, s: Scene, a: ReelAsset, local: number, style: ReelStyle, tech: Tech, place: Place) {
-  dark(ctx);
+  dark(ctx, tech);
   const top = 820;
   const kind = [...s.duzy].reduce((n, c) => n + c.charCodeAt(0), 0) % 3;
   const full = place.first && kind === 1 && !cutout(s);
@@ -251,11 +252,11 @@ function techPoster(ctx: CanvasRenderingContext2D, s: Scene, a: ReelAsset, local
     ctx.rect(0, y, REEL_W, REEL_H - y);
     ctx.clip();
     cover(ctx, a, 0, y, REEL_W, REEL_H - y, 1.3 - 0.3 * ease(local / 1.2));
-    ctx.fillStyle = `rgba(26,26,26,${0.6 * (1 - ease((local - 0.7) / 0.5))})`;
+    ctx.fillStyle = clear(tech.night, 0.6 * (1 - ease((local - 0.7) / 0.5)));
     ctx.fillRect(0, y, REEL_W, REEL_H - y);
     const g = ctx.createLinearGradient(0, y, 0, y + 300);
-    g.addColorStop(0, NIGHT);
-    g.addColorStop(1, "rgba(26,26,26,0)");
+    g.addColorStop(0, tech.night);
+    g.addColorStop(1, clear(tech.night, 0));
     ctx.fillStyle = g;
     ctx.fillRect(0, y, REEL_W, 300);
     ctx.restore();
@@ -269,8 +270,8 @@ function techPoster(ctx: CanvasRenderingContext2D, s: Scene, a: ReelAsset, local
     ctx.clip();
     cover(ctx, a, 0, top, REEL_W, REEL_H - top, 1.14 - 0.14 * ease(local / 3));
     const g = ctx.createLinearGradient(0, top, 0, top + 300);
-    g.addColorStop(0, NIGHT);
-    g.addColorStop(1, "rgba(26,26,26,0)");
+    g.addColorStop(0, tech.night);
+    g.addColorStop(1, clear(tech.night, 0));
     ctx.fillStyle = g;
     ctx.fillRect(0, top, REEL_W, 300);
     ctx.restore();
@@ -284,18 +285,18 @@ function techPoster(ctx: CanvasRenderingContext2D, s: Scene, a: ReelAsset, local
     ctx.fillRect(0, 0, REEL_W, REEL_H * (1 - ease((local - 0.8) / 0.35)));
   }
   brand(ctx);
-  const y = headline(ctx, s.duzy, 70, 320, REEL_W - 140, 190, s.maly.length > 34 || place.last ? 2 : 3, "#fff", blue && local < 0.95 ? { accent: NIGHT } : tech, style, local, true);
+  const y = headline(ctx, s.duzy, 70, 320, REEL_W - 140, 190, s.maly.length > 34 || place.last ? 2 : 3, "#fff", blue && local < 0.95 ? { ...tech, accent: tech.night } : tech, style, local, true);
   subline(ctx, s.maly, 70, y + 8, "#e4e4e7", tech, style, local, place.last);
 }
 
 /** Karta produktu ze strony: jasne tło, niebieska etykieta, biała karta ze zdjęciem. */
 function techCard(ctx: CanvasRenderingContext2D, s: Scene, a: ReelAsset, local: number, style: ReelStyle, tech: Tech, place: Place) {
-  ctx.fillStyle = LIGHT;
+  ctx.fillStyle = tech.light;
   ctx.fillRect(0, 0, REEL_W, REEL_H);
-  ctx.fillStyle = NIGHT;
+  ctx.fillStyle = tech.night;
   ctx.fillRect(0, 0, REEL_W, 290);
   brand(ctx);
-  const y = headline(ctx, s.duzy, 70, 360, REEL_W - 140, 150, 2, NIGHT, tech, style, local, false);
+  const y = headline(ctx, s.duzy, 70, 360, REEL_W - 140, 150, 2, tech.night, tech, style, local, false);
   const from = subline(ctx, s.maly, 70, y, "#52525b", tech, style, local, place.last) + 40;
   const t = ease(local / 0.5);
   const x = 60;
@@ -315,7 +316,7 @@ function techCard(ctx: CanvasRenderingContext2D, s: Scene, a: ReelAsset, local: 
   if (cutout(s)) {
     const g = ctx.createLinearGradient(x, from, x + bw, from + bh);
     g.addColorStop(0, "#d4d4d8");
-    g.addColorStop(1, LIGHT);
+    g.addColorStop(1, tech.light);
     ctx.fillStyle = g;
     ctx.fillRect(x, from, bw, bh);
     product(ctx, a, x + 60, from + 50, bw - 120, bh - 100, local);
@@ -331,7 +332,7 @@ function techCaptions(ctx: CanvasRenderingContext2D, s: Scene, where: Reel["napi
   ctx.save();
   ctx.textAlign = "left";
   ctx.letterSpacing = "-3px";
-  const big = s.duzy.trim() ? fit(ctx, s.duzy, style.big, REEL_W - 220, 3, 124) : { size: 0, lines: [] as string[] };
+  const big = s.duzy.trim() ? fit(ctx, s.duzy, style.big, REEL_W - 220, 3, 124 * (style.scale ?? 1)) : { size: 0, lines: [] as string[] };
   const lh = big.size * 1.3;
   ctx.font = style.small.replace("SIZE", "56px");
   ctx.letterSpacing = "-1px";
@@ -347,7 +348,7 @@ function techCaptions(ctx: CanvasRenderingContext2D, s: Scene, where: Reel["napi
     ctx.beginPath();
     ctx.rect(0, y - 4, (w + 150) * t, lh + 8);
     ctx.clip();
-    ctx.fillStyle = NIGHT;
+    ctx.fillStyle = tech.night;
     ctx.fillRect(60, y, w + 60, lh + 1);
     ctx.fillStyle = "#fff";
     ctx.fillText(l, 90, y + big.size * 0.98);
@@ -388,7 +389,7 @@ function poster(ctx: CanvasRenderingContext2D, s: Scene, a: ReelAsset, local: nu
   }
   ctx.textAlign = "left";
   ctx.letterSpacing = "0px";
-  const big = fit(ctx, upper(s.duzy, style), style.big, REEL_W - 160, 3, 210);
+  const big = fit(ctx, upper(s.duzy, style), style.big, REEL_W - 160, 3, 210 * (style.scale ?? 1));
   const small = style.small.replace("SIZE", "60px");
   ctx.save();
   ctx.font = small;
@@ -438,7 +439,7 @@ function letters(ctx: CanvasRenderingContext2D, s: Scene, a: ReelAsset, local: n
   c.globalCompositeOperation = "source-in";
   cover(c, a, 0, 0, REEL_W, REEL_H, 1 + 0.04 * local);
   if (style.tech) {
-    dark(ctx);
+    dark(ctx, style.tech);
     house(ctx, 1000, 150, 1, 0.5 + local * 0.15, 0.13);
     brand(ctx);
   }
@@ -462,7 +463,7 @@ function framed(ctx: CanvasRenderingContext2D, s: Scene, a: ReelAsset, local: nu
   ctx.fillRect(0, 0, REEL_W, REEL_H);
   ctx.textAlign = "center";
   ctx.letterSpacing = "0px";
-  const big = fit(ctx, upper(s.duzy, style), style.big, REEL_W - 160, 2, 150);
+  const big = fit(ctx, upper(s.duzy, style), style.big, REEL_W - 160, 2, 150 * (style.scale ?? 1));
   const lh = big.size * 1.1;
   ctx.fillStyle = style.bg;
   ctx.globalAlpha = clamp(local / 0.4);
@@ -518,7 +519,7 @@ function captions(ctx: CanvasRenderingContext2D, s: Scene, where: Reel["napisy"]
   ctx.textAlign = "center";
   ctx.textBaseline = "alphabetic";
   // Sama cyfra albo symbol może być naprawdę duża.
-  let size = big.trim().length <= 2 ? 300 : 88;
+  let size = (big.trim().length <= 2 ? 300 : 88) * (style.scale ?? 1);
   let bigLines: string[] = [];
   // Długi napis zmniejszamy, aż zmieści się w trzech liniach i żadne słowo nie wystaje.
   for (; size >= 48; size -= 8) {
@@ -647,8 +648,13 @@ function scene(ctx: CanvasRenderingContext2D, s: Scene, asset: ReelAsset | undef
   captions(ctx, s, reel.napisy, style, clamp((local - reveal * 0.5) / FADE));
 }
 
-export function drawReel(ctx: CanvasRenderingContext2D, reel: Reel, assets: Map<string, ReelAsset>, time: number, style: ReelStyle, small: HTMLCanvasElement) {
-  const { index, local } = sceneAt(reel.sceny, time);
+/** Szybkość ruchu w scenie: wejścia napisów, przejścia i przybliżenia. Długość rolki zależy tylko od czasu scen. */
+const SPEED = { spokojne: 0.6, zwykle: 1, dynamiczne: 1.4 } as const;
+
+export function drawReel(ctx: CanvasRenderingContext2D, source: Reel, assets: Map<string, ReelAsset>, seconds: number, style: ReelStyle, small: HTMLCanvasElement) {
+  const speed = SPEED[source.tempo ?? "zwykle"];
+  const reel = speed === 1 ? source : { ...source, sceny: source.sceny.map((s) => ({ ...s, sekundy: s.sekundy * speed })) };
+  const { index, local } = sceneAt(reel.sceny, seconds * speed);
   const now = reel.sceny[index];
   if (!now) return;
   const before = reel.sceny[index - 1];

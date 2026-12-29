@@ -6,9 +6,9 @@ import { CHANNEL_LABEL, type Channel } from "@/lib/contentPlanCore";
 const LONG = 150;
 
 /** Wpis tak, jak zobaczy go odbiorca: profil, zdjęcie albo film i opis. Na LinkedIn i Facebooku opis jest nad zdjęciem. */
-export default function PostFrame({ kanal, konto, kiedy, tekst, caly = false, children }: { kanal: Channel; konto: string; kiedy: string; tekst: string; /** Od razu cały opis, bez rozwijania. */ caly?: boolean; children: React.ReactNode }) {
+export default function PostFrame({ kanal, konto, kiedy, tekst, children }: { kanal: Channel; konto: string; kiedy: string; tekst: string; children: React.ReactNode }) {
   const [more, setMore] = useState(false);
-  const long = !caly && (tekst.length > LONG || tekst.split("\n").length > 3);
+  const long = tekst.length > LONG || tekst.split("\n").length > 3;
   const above = kanal === "linkedin" || kanal === "facebook";
   const wood = /dragonwood/i.test(konto);
   const caption = (

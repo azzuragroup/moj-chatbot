@@ -266,3 +266,27 @@ test("zmiana terminu i profilu: tylko w tym samym miesiącu", async () => {
   assert.equal(c.changesSchema.safeParse({ miesiac: "01 Styczeń 2027", zmiany: [{ ...change, data: "2027-02-30" }] }).success, false);
   assert.equal(c.changesSchema.safeParse({ miesiac: "01 Styczeń 2027", zmiany: [{ ...change, kanal: "inny" }] }).success, false);
 });
+
+test("kreator: styl zmienia wygląd, a zdjęcia i napisy zostają", async () => {
+  const { STYLES, withStyle, withLength, withTempo, reelLength, changesSchema } = await import("../lib/contentPlanCore.ts");
+  const scena = (plik, duzy = "") => ({ plik, sekundy: 3, duzy, maly: "", cale: false });
+  const reel = { napisy: "dol", sceny: [scena("a.jpg", "Dom"), scena("b.mp4"), scena("c.png", "Płyta"), scena("d.jpg")] };
+  for (const { id, kolor } of STYLES) {
+    const next = withStyle(reel, id);
+    assert.equal(next.kolor, kolor);
+    assert.deepEqual(next.sceny.map((s) => [s.plik, s.duzy]), reel.sceny.map((s) => [s.plik, s.duzy]));
+    assert.ok(["ramka", "plakat"].includes(next.sceny[2].efekt), "produkt bez tła dostaje układ z tłem");
+    assert.equal(next.sceny[1].sekundy, 3, "film zachowuje długość");
+    assert.deepEqual(withStyle(next, id), next, "drugie kliknięcie niczego nie zmienia");
+    // Wygląd musi przejść przez zapis planu.
+    const saved = changesSchema.parse({ miesiac: "01 Styczeń 2027", zmiany: [{ id: "1", zatwierdzony: false, rolka: next }] });
+    assert.deepEqual(saved.zmiany[0].rolka, next);
+  }
+  assert.ok(reelLength(withTempo(reel.sceny, "spokojne")) > reelLength(withTempo(reel.sceny, "dynamiczne")));
+  for (const total of [5, 10, 17, 30, 60]) {
+    const sceny = withLength(reel.sceny, total);
+    assert.equal(reelLength(sceny), total);
+    assert.ok(sceny.every((s) => s.sekundy >= 1 && s.sekundy <= 20));
+  }
+  assert.equal(reelLength(withLength([scena("a.jpg")], 60)), 20, "jedna scena ma najwyżej 20 s");
+});

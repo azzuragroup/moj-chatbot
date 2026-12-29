@@ -65,7 +65,16 @@ const sceneSchema = z.object({
   efekt: z.enum(EFFECTS).optional(),
 });
 export const MAX_SCENES = 12;
+/** Wygląd rolki i plansz. Brak = firmowe kolory, zwykłe tempo i zwykłe napisy (starsze plany). */
+export const COLORS = ["firmowe", "lagodne", "glebokie", "stonowane"] as const;
+export const TEMPOS = ["spokojne", "zwykle", "dynamiczne"] as const;
+export type Color = (typeof COLORS)[number];
+export type Tempo = (typeof TEMPOS)[number];
 const reelSchema = z.object({
+  kolor: z.enum(COLORS).optional(),
+  tempo: z.enum(TEMPOS).optional(),
+  /** Mniejsze napisy na obrazie. */
+  drobne: z.boolean().optional(),
   napisy: z.enum(["gora", "srodek", "dol"]).default("dol"),
   sceny: z.array(sceneSchema).max(MAX_SCENES),
   /** Gotowy film zrobiony z tego układu. Znika po zmianie sceny albo napisu. */
@@ -507,6 +516,50 @@ export function mixEffects(sceny: Scene[], seed: number, start?: Effect): Scene[
     used.set(last, (used.get(last) ?? 0) + 1);
     return { ...s, efekt: last };
   });
+}
+
+/** Długość scen ze zdjęciem w danym tempie. Długi napis dostaje więcej czasu, a filmy zostają bez zmian. */
+export function withTempo(sceny: Scene[], tempo: Tempo): Scene[] {
+  const base = { spokojne: 4, zwykle: 3, dynamiczne: 2 }[tempo];
+  return sceny.map((s) => (isVideo(s.plik) ? s : { ...s, sekundy: base + (s.duzy.length + s.maly.length > 45 ? 1 : 0) }));
+}
+
+/** Cała rolka w podanej liczbie sekund: sceny skracają się i wydłużają po równo, każda od 1 do 20 s. */
+export function withLength(sceny: Scene[], total: number): Scene[] {
+  const k = total / Math.max(1, reelLength(sceny));
+  const next = sceny.map((s) => ({ ...s, sekundy: Math.min(20, Math.max(1, Math.round(s.sekundy * k * 2) / 2)) }));
+  // Zaokrąglenia do pół sekundy oddajemy scenom, które mają jeszcze miejsce.
+  for (let left = Math.round((total - reelLength(next)) * 2); left !== 0; ) {
+    const step = Math.sign(left) * 0.5;
+    const room = next.filter((s) => s.sekundy + step >= 1 && s.sekundy + step <= 20).sort((a, b) => step * (a.sekundy - b.sekundy))[0];
+    if (!room) break;
+    room.sekundy += step;
+    left -= Math.sign(left);
+  }
+  return next;
+}
+
+/** Gotowe style rolki: kolory, tempo, wielkość napisów i dopasowany ruch zdjęć. */
+export const STYLES = [
+  { id: "firmowa", nazwa: "Firmowa", kolor: "firmowe", tempo: "zwykle", drobne: false, napisy: "dol", efekty: ["plakat", "detal", "ramka", "przejazd"] },
+  { id: "spokojna", nazwa: "Spokojna", kolor: "lagodne", tempo: "spokojne", drobne: true, napisy: "dol", efekty: ["przyblizenie", "przejazd"] },
+  { id: "elegancka", nazwa: "Elegancka", kolor: "glebokie", tempo: "spokojne", drobne: true, napisy: "srodek", efekty: ["ramka", "przyblizenie"] },
+  { id: "dynamiczna", nazwa: "Dynamiczna", kolor: "firmowe", tempo: "dynamiczne", drobne: false, napisy: "gora", efekty: ["suwak", "deski", "plakat", "detal"] },
+] as const satisfies readonly { id: string; nazwa: string; kolor: Color; tempo: Tempo; drobne: boolean; napisy: Reel["napisy"]; efekty: readonly Effect[] }[];
+export type StyleId = (typeof STYLES)[number]["id"];
+
+/** Ta sama rolka w innym stylu: zdjęcia, napisy i ich kolejność zostają. */
+export function withStyle(reel: Reel, id: StyleId): Reel {
+  const style = STYLES.find((x) => x.id === id)!;
+  let next = 0;
+  const sceny = withTempo(reel.sceny, style.tempo).map((s) => {
+    const fits: Effect[] = effectsFor(s);
+    // Produkt wycięty z tła potrzebuje układu z tłem, więc tam zostają tylko pasujące efekty.
+    if (!s.cale && !/\.png$/i.test(s.plik)) fits.push("przyblizenie");
+    const pool: Effect[] = style.efekty.filter((e) => fits.includes(e));
+    return { ...s, efekt: pool.length ? pool[next++ % pool.length] : fits[0] };
+  });
+  return { ...reel, kolor: style.kolor, tempo: style.tempo, drobne: style.drobne, napisy: style.napisy, sceny };
 }
 
 /** Rolka na start: zapisana w planie albo ze zdjęć i filmów posta, z tytułem na pierwszym zdjęciu. */

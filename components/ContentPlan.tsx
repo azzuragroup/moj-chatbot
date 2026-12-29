@@ -2,7 +2,6 @@
 
 import { useEffect, useRef, useState } from "react";
 import DictateButton from "./DictateButton";
-import PostPreview from "./PostPreview";
 import ReelEditor from "./ReelEditor";
 import {
   blankPost,
@@ -57,6 +56,8 @@ const mediaUrl = (month: string, name: string) =>
   `/api/planer/folder/plik?miesiac=${encodeURIComponent(month)}&nazwa=${encodeURIComponent(name)}`;
 
 /** Mała wersja zdjęcia z serwera, żeby listy wczytywały się szybko. */
+const PAGE_HASH = "#post";
+
 const thumbUrl = (url: string) => (url.startsWith("/api/") ? `${url}&mini=1` : url);
 
 /** Miniatura w liście: zdjęcie, klatka filmu albo puste pole z pierwszą literą kanału. */
@@ -160,7 +161,7 @@ function NewPostForm({ month, posts, onCreate, onClose }: { month: string; posts
  * Na komputerze z folderem Azzura-Studio (localhost) posty widać od razu, a zatwierdzenia zapisują się w folderze.
  * Innego folderu nie da się wybrać. Niczego stąd nie publikujemy.
  */
-export default function ContentPlan({ odswiez = 0 }: { /** Zmiana liczby wczytuje plan od nowa, np. po dodaniu szkicu z katalogu. */ odswiez?: number }) {
+export default function ContentPlan({ odswiez = 0, onOpen }: { /** Post otwarty na całą stronę: reszta Planera się chowa. */ onOpen?: (open: boolean) => void; /** Zmiana liczby wczytuje plan od nowa, np. po dodaniu szkicu z katalogu. */ odswiez?: number }) {
   // Adresy podglądu zdjęć i filmów.
   const [media, setMedia] = useState<Record<string, string>>({});
   // Zdjęcia i filmy, które można wstawić do rolki.
@@ -174,8 +175,6 @@ export default function ContentPlan({ odswiez = 0 }: { /** Zmiana liczby wczytuj
   // Nowe zdjęcia i filmy z „Materiały”: podgląd najwyżej 12, liczba dla wszystkich.
   const [fresh, setFresh] = useState<{ total: number; items: { name: string; url: string }[] }>({ total: 0, items: [] });
   const [dirty, setDirty] = useState(false);
-  // Wpis pokazany obok listy. Bez wyboru: pierwszy z listy (na telefonie dopiero po kliknięciu „Podgląd”).
-  const [picked, setPicked] = useState<string | null>(null);
   const [kind, setKind] = useState<Format | "all">("all");
   const [status, setStatus] = useState<PostStatus | "all">("all");
   const [openId, setOpenId] = useState<string | null>(null);
@@ -209,7 +208,6 @@ export default function ContentPlan({ odswiez = 0 }: { /** Zmiana liczby wczytuj
       setFresh({ total: reply.fresh.total, items: reply.fresh.names.map((name) => ({ name, url: mediaUrl(reply.month, name) })) });
       setPlan(reply.plan);
       setOpenId(null);
-      setPicked(null);
       setKind("all");
       setStatus("all");
       setChannel("all");
@@ -424,10 +422,8 @@ export default function ContentPlan({ odswiez = 0 }: { /** Zmiana liczby wczytuj
     setStatus("all");
     setChannel("all");
     setKind("all");
-    setPicked(post.id);
-    setOpenId(post.id);
     setCreating(false);
-    show(post.id);
+    openPost(post.id);
     return "";
   }
 
@@ -443,14 +439,46 @@ export default function ContentPlan({ odswiez = 0 }: { /** Zmiana liczby wczytuj
     pending.current.set(x.id, { id: x.id, zatwierdzony: false, tekst: post.tekst, rolka });
     setDirty(true);
     if (!(await flush(auto.month))) return "Kopia jest dodana, ale jej treść się nie zapisała. Kliknij „Zapisz ponownie”.";
-    setOpenId(x.id);
-    setPicked(x.id);
-    show(x.id);
+    openPost(x.id);
     setSyncNote(`Kopia jest gotowa: ${nazwa}. Dopasuj opis do tego profilu.`);
     return "";
   }
 
   const show = (id: string) => setTimeout(() => document.getElementById(`post-${id}`)?.scrollIntoView({ block: "start" }), 50);
+
+  // Otwarty post to osobny krok w historii przeglądarki, więc „Wstecz” wraca do listy.
+  function openPost(id: string) {
+    if (window.location.hash !== PAGE_HASH) window.history.pushState(null, "", PAGE_HASH);
+    setOpenId(id);
+    show(id);
+  }
+  function closePost() {
+    if (window.location.hash === PAGE_HASH) window.history.back();
+    else setOpenId(null);
+  }
+  const lastOpen = useRef<string | null>(null);
+  useEffect(() => {
+    onOpen?.(Boolean(openId));
+    // Po powrocie lista stoi przy poście, z którego wracamy.
+    if (!openId && lastOpen.current) show(lastOpen.current);
+    lastOpen.current = openId;
+  }, [openId, onOpen]);
+  useEffect(() => {
+    // Po odświeżeniu strony żaden post nie jest otwarty.
+    if (window.location.hash === PAGE_HASH) window.history.replaceState(null, "", window.location.pathname);
+    const back = () => window.location.hash !== PAGE_HASH && setOpenId(null);
+    window.addEventListener("popstate", back);
+    return () => window.removeEventListener("popstate", back);
+  }, []);
+
+  /** Zatwierdzenie otwiera następny niezatwierdzony post, a po ostatnim wraca do listy. */
+  function approve(p: ContentPost) {
+    update(p.id, { zatwierdzony: !p.zatwierdzony });
+    if (p.zatwierdzony) return;
+    const next = [...inView.slice(inView.indexOf(p) + 1), ...inView.slice(0, Math.max(0, inView.indexOf(p)))].find((x) => !x.zatwierdzony);
+    if (next) openPost(next.id);
+    else closePost();
+  }
 
   async function removeReel(post: ContentPost) {
     if (!confirm(`Usunąć z planu post „${post.tytul}”? Zdjęcia i filmy zostaną.`)) return;
@@ -458,15 +486,15 @@ export default function ContentPlan({ odswiez = 0 }: { /** Zmiana liczby wczytuj
     if (problem) return setError(problem);
     setPlan((p) => p && { ...p, posty: p.posty.filter((x) => x.id !== post.id) });
     if (!auto) setDirty(true);
-    setOpenId(null);
+    closePost();
   }
 
   const approved = plan?.posty.filter((p) => p.zatwierdzony).length ?? 0;
-  const visible = plan?.posty.filter((p) => (channel === "all" || p.kanal === channel) && (kind === "all" || formatOf(p) === kind) && (status === "all" || postStatus(p) === status)) ?? [];
+  const inView = plan?.posty.filter((p) => (channel === "all" || p.kanal === channel) && (kind === "all" || formatOf(p) === kind)) ?? [];
+  const visible = inView.filter((p) => status === "all" || postStatus(p) === status);
   const count = (x: PostStatus) => plan?.posty.filter((p) => postStatus(p) === x).length ?? 0;
   const allApproved = Boolean(plan && approved === plan.posty.length);
   const step = !plan ? 0 : allApproved ? 2 : 1;
-  const shown = visible.find((p) => p.id === picked) ?? visible[0];
   const edited = plan?.posty.find((p) => p.id === openId);
   const used = CHANNELS.filter((c) => plan?.posty.some((p) => p.kanal === c));
 
@@ -484,6 +512,7 @@ export default function ContentPlan({ odswiez = 0 }: { /** Zmiana liczby wczytuj
       onChange={(change) => update(p.id, change)}
       onAdd={(file) => addFile(file, file.name, "dodane")}
       onCopy={(profil) => copyTo(p, profil)}
+      onApprove={() => approve(p)}
       onRemove={p.wlasny ? () => removeReel(p) : undefined}
       onExport={(file, slide) =>
         slide
@@ -492,6 +521,50 @@ export default function ContentPlan({ odswiez = 0 }: { /** Zmiana liczby wczytuj
       }
     />
   );
+
+  if (plan && edited) {
+    const at = plan.posty.indexOf(edited);
+    const step = (by: number) => plan.posty[at + by] && openPost(plan.posty[at + by].id);
+    return (
+      <section id={`post-${edited.id}`} className="plan-edit" aria-label={`Post: ${edited.tytul}`}>
+        <div className="plan-edit-top">
+          <button type="button" className="button-secondary" onClick={closePost}>
+            ← Wróć do listy
+          </button>
+          <div>
+            <h2>{edited.tytul}</h2>
+            <p className="note">
+              {dayLabel(edited.data)}, post {at + 1} z {plan.posty.length}
+              {auto && ` · ${(auto.online ? SAVE_ONLINE : SAVE_LABEL)[saveState]}`}
+            </p>
+          </div>
+          <span className={`plan-status plan-status-${postStatus(edited)}`}>{STATUS_LABEL[postStatus(edited)]}</span>
+          {saveState === "blad" && auto && (
+            <button type="button" onClick={() => flush(auto.month)}>
+              Zapisz ponownie
+            </button>
+          )}
+          <button type="button" className="button-secondary" disabled={at === 0} onClick={() => step(-1)}>
+            Poprzedni
+          </button>
+          <button type="button" className="button-secondary" disabled={at === plan.posty.length - 1} onClick={() => step(1)}>
+            Następny
+          </button>
+        </div>
+        {error && (
+          <div role="alert" className="error">
+            {error}
+          </div>
+        )}
+        {syncNote && (
+          <p role="status" className="note">
+            {syncNote}
+          </p>
+        )}
+        {editor(edited)}
+      </section>
+    );
+  }
 
   return (
     <section className="content-plan" aria-labelledby="plan-z-folderu">
@@ -618,22 +691,9 @@ export default function ContentPlan({ odswiez = 0 }: { /** Zmiana liczby wczytuj
 
           {visible.length === 0 && <p className="note">W tym widoku nie ma postów.</p>}
 
-          {edited ? (
-            <section id={`post-${edited.id}`} className="plan-edit" aria-label={`Zmiana posta: ${edited.tytul}`}>
-              <div className="plan-edit-top">
-                <h3>{edited.tytul}</h3>
-                <button type="button" onClick={() => { setOpenId(null); setPicked(edited.id); show(edited.id); }}>
-                  Gotowe, wróć do listy
-                </button>
-              </div>
-              {editor(edited)}
-            </section>
-          ) : (
-            shown && (
-              <div className="plan-split">
                 <ul className="plan-list">
                   {visible.map((p) => (
-                    <li key={p.id} id={`post-${p.id}`} className="plan-row" data-picked={p === shown}>
+                    <li key={p.id} id={`post-${p.id}`} className="plan-row">
                       <span className="plan-row-date">
                         <strong>{shortDate(p.data)}</strong>
                         {p.godzina}
@@ -648,30 +708,13 @@ export default function ContentPlan({ odswiez = 0 }: { /** Zmiana liczby wczytuj
                       </span>
                       <span className="plan-row-end">
                         <span className={`plan-status plan-status-${postStatus(p)}`}>{STATUS_LABEL[postStatus(p)]}</span>
-                        <button type="button" className="button-secondary inline-btn" aria-pressed={p === shown} aria-label={`Podgląd: ${p.tytul}`} onClick={() => setPicked(p.id)}>
+                        <button type="button" className="button-secondary inline-btn" aria-label={`Podgląd i zmiana: ${p.tytul}`} onClick={() => openPost(p.id)}>
                           Podgląd
                         </button>
                       </span>
                     </li>
                   ))}
                 </ul>
-                <aside className="plan-side" data-open={picked === shown.id} aria-label="Podgląd wpisu">
-                  <button type="button" className="button-secondary plan-side-close" onClick={() => setPicked(null)}>
-                    Zamknij podgląd
-                  </button>
-                  <PostPreview
-                    key={shown.id}
-                    post={shown}
-                    media={media}
-                    dzien={dayLabel(shown.data)}
-                    status={<span className={`plan-status plan-status-${postStatus(shown)}`}>{STATUS_LABEL[postStatus(shown)]}</span>}
-                    onEdit={() => { setOpenId(shown.id); show(shown.id); }}
-                    onApprove={() => { setPicked(shown.id); update(shown.id, { zatwierdzony: !shown.zatwierdzony }); }}
-                  />
-                </aside>
-              </div>
-            )
-          )}
 
           <p className="planner-footer">
             {auto
