@@ -30,11 +30,14 @@ import {
   type rewriteOutputSchema,
   type Scene,
 } from "@/lib/contentPlanCore";
+import { guessProduct, isAiImage } from "@/lib/productImageCore";
 import { drawReel, loadLogo, recordReel, REEL_H, REEL_W, syncVideos, type ReelAsset } from "@/lib/reelDraw";
 import { drawSlide, SLIDE_H, SLIDE_W } from "@/lib/slideDraw";
 import type { z } from "zod";
 import DictateButton from "./DictateButton";
 import PostExport from "./PostExport";
+import { productImage, type ProductOption } from "./productImage";
+import ProductImageBox from "./ProductImageBox";
 import ReelCreator from "./ReelCreator";
 import { firstMoment, loadFonts, lookOf, reelStyle } from "./reelStyle";
 
@@ -68,6 +71,7 @@ export default function ReelEditor({
   folders,
   inFolder,
   online,
+  products,
   onChange,
   onExport,
   onAdd,
@@ -83,6 +87,8 @@ export default function ReelEditor({
   inFolder: boolean;
   /** Pliki zapisują się w wersji online, a nie w folderze na komputerze. */
   online: boolean;
+  /** Produkty z katalogu, do zdjęcia ze strony i obrazu AI. */
+  products: ProductOption[];
   onChange: (change: Partial<ContentPost>) => void;
   /** Gotowy film albo plansza (wtedy z numerem). */
   onExport: (file: Blob, slide?: number) => Promise<Added>;
@@ -300,6 +306,19 @@ export default function ReelEditor({
     if (names.length) insert(names);
     if (files.length > room) bad.push(`W poście mieści się ${MAX_SCENES} plików, więc reszta została pominięta.`);
     if (bad.length) setError(bad.join(" "));
+  }
+
+  /** Produkt bez zdjęć: zdjęcie ze strony firmy albo obraz AI na jego wzór. */
+  async function addProductImage(tryb: "strona" | "ai", slug: string, pomysl: string) {
+    if (locked) return;
+    setError("");
+    setNote("");
+    setBusy(tryb === "ai" ? "Generuję realistyczny obraz, to potrwa do minuty…" : "Pobieram zdjęcie ze strony…");
+    const reply = await productImage(tryb === "ai" ? { tryb, slug, pionowy: isReel, pomysl } : { tryb, slug });
+    const saved = reply.ok ? await onAdd(reply.file) : reply;
+    setBusy("");
+    if (!saved.ok) return setError(saved.message);
+    insert([saved.name]);
   }
 
   const [copyProfile, setCopyProfile] = useState(() => Math.max(0, PROFILES.findIndex((x) => x.kanal !== p.kanal && x.konto !== "dragonwood.pl")));
@@ -804,6 +823,10 @@ export default function ReelEditor({
           {gallery && <Gallery library={library} folders={folders} media={media} disabled={locked || (swap === null && format !== "post" && reel.sceny.length >= MAX_SCENES)} onPick={(n) => insert([n])} />}
         </section>
 
+        <ProductImageBox products={products} guess={guessProduct(p, products)} disabled={locked || (swap === null && format !== "post" && reel.sceny.length >= MAX_SCENES)} onPick={addProductImage} />
+        {shown.some((s) => isAiImage(s.plik)) && (
+          <p className="content-post-hint">W tym poście jest obraz AI. Sprawdź, czy produkt wygląda jak prawdziwy, nie podpisuj go jako realizacji i przy publikacji oznacz jako treść AI.</p>
+        )}
         {p.uwaga && <p className="content-post-hint">Sprawdź: {p.uwaga}</p>}
         <PostExport post={p} media={media}>
           <span className="note">{isReel ? "Film do pobrania powstanie po kliknięciu „Zrób film” pod podglądem." : "Grafiki do pobrania powstaną po kliknięciu przycisku pod podglądem."}</span>

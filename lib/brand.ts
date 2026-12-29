@@ -4,8 +4,8 @@ export const BRAND_ASPECT_RATIO = "16:9" as const;
 
 export const BRAND_STYLE = [
   "nowoczesna architektura i materiały budowlane w zastosowaniu (elewacje, wnętrza, konstrukcje)",
-  "fotorealistyczny, profesjonalny styl, naturalne światło",
-  "akcenty granatu (#082D49) i błękitu Azzury (#027DC7), stonowane neutralne tło",
+  "prawdziwa fotografia, nie do odróżnienia od zdjęcia z aparatu: naturalne światło, prawdziwe cienie i odbicia, widoczna faktura materiałów, poprawna perspektywa i skala, bez wyglądu grafiki komputerowej",
+  "stonowane neutralne kolory, a granat (#082D49) i błękit Azzury (#027DC7) tylko w drobnych elementach otoczenia",
   "spokojny, rzeczowy, premium nastrój marki B2B",
   "czysta kompozycja z wolnym miejscem",
   "bez napisów, liter, cyfr, znaków wodnych i logo innych firm",

@@ -17,6 +17,7 @@ import {
   isVideo,
   looksLikeMedia,
   MEDIA_TYPES,
+  postProblems,
   postStatus,
   PROFILES,
   reelFiles,
@@ -31,6 +32,8 @@ import {
   type PostChange,
   type PostStatus,
 } from "@/lib/contentPlanCore";
+import { guessProduct } from "@/lib/productImageCore";
+import { productImage, type ProductOption } from "./productImage";
 
 const dayLabel = (iso: string) =>
   new Date(`${iso}T12:00:00Z`).toLocaleDateString("pl-PL", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
@@ -40,8 +43,8 @@ const shortDate = (iso: string) =>
 
 const STATUS_LABEL: Record<PostStatus, string> = {
   zatwierdzony: "Zatwierdzony",
-  sprawdz: "Do sprawdzenia",
-  popraw: "Do poprawy",
+  sprawdz: "Czeka na zatwierdzenie",
+  popraw: "Do uzupełnienia",
 };
 const SAVE_ONLINE = { "": "wersja online", zapis: "zapisuję…", zapisane: "zapisano online", blad: "nie zapisano" };
 const SAVE_LABEL = { "": "z folderu na tym komputerze", zapis: "zapisuję…", zapisane: "zapisano w folderze", blad: "nie zapisano" };
@@ -171,7 +174,7 @@ function NewPostForm({ month, posts, onCreate, onClose }: { month: string; posts
  * Na komputerze z folderem Azzura-Studio (localhost) posty widać od razu, a zatwierdzenia zapisują się w folderze.
  * Innego folderu nie da się wybrać. Niczego stąd nie publikujemy.
  */
-export default function ContentPlan({ odswiez, onOpen }: { /** Post otwarty na całą stronę: reszta Planera się chowa. */ onOpen?: (open: boolean) => void; /** Nowy obiekt wczytuje plan od nowa, np. po rozpisaniu miesiąca. */ odswiez?: { miesiac: string } }) {
+export default function ContentPlan({ produkty, odswiez, onOpen }: { /** Produkty z katalogu, do zdjęć ze strony i obrazów AI. */ produkty: ProductOption[]; /** Post otwarty na całą stronę: reszta Planera się chowa. */ onOpen?: (open: boolean) => void; /** Nowy obiekt wczytuje plan od nowa, np. po rozpisaniu miesiąca. */ odswiez?: { miesiac: string } }) {
   // Adresy podglądu zdjęć i filmów.
   const [media, setMedia] = useState<Record<string, string>>({});
   // Zdjęcia i filmy, które można wstawić do rolki.
@@ -560,6 +563,54 @@ export default function ContentPlan({ odswiez, onOpen }: { /** Post otwarty na c
     closePost();
   }
 
+  const empty = (p: ContentPost) => !p.zatwierdzony && !p.obraz && !(p.rolka ? reelFiles(p.rolka) : (p.pliki ?? [])).length;
+  const noPhoto = plan?.posty.filter(empty) ?? [];
+  const planNow = useRef(plan);
+  useEffect(() => {
+    planNow.current = plan;
+  });
+  const [filling, setFilling] = useState("");
+  const [fillNote, setFillNote] = useState("");
+  /** Posty bez zdjęć: jeden obraz na produkt, wspólny dla jego postów. Najwyżej trzy naraz. */
+  async function fillPhotos(tryb: "strona" | "ai") {
+    if (filling || !auto) return;
+    setFillNote("");
+    const groups = new Map<string, ContentPost[]>();
+    for (const p of noPhoto) {
+      const slug = guessProduct(p, produkty);
+      groups.set(slug, [...(groups.get(slug) ?? []), p]);
+    }
+    const unknown = groups.get("")?.length ?? 0;
+    groups.delete("");
+    const queue = [...groups];
+    const problems = new Set<string>();
+    let done = 0;
+    let added = 0;
+    const progress = () => setFilling(`${tryb === "ai" ? "Generuję obrazy" : "Pobieram zdjęcia"}: ${done} z ${groups.size}. Zostaw tę stronę otwartą.`);
+    progress();
+    const worker = async () => {
+      for (let next = queue.shift(); next; next = queue.shift()) {
+        const [slug, posts] = next;
+        const reply = await productImage(tryb === "ai" ? { tryb, slug, pionowy: false, pomysl: "" } : { tryb, slug });
+        const saved = reply.ok ? await addFile(reply.file, reply.file.name, "dodane") : reply;
+        if (saved.ok) {
+          for (const p of posts) {
+            // W tym czasie ktoś mógł sam dodać zdjęcie albo zmienić post: jego wersja zostaje.
+            const current = planNow.current?.posty.find((x) => x.id === p.id) ?? p;
+            if (!empty(current)) continue;
+            update(p.id, { rolka: initialReel({ ...current, rolka: undefined, pliki: [saved.name] }), zatwierdzony: false });
+            added++;
+          }
+        } else problems.add(`${produkty.find((x) => x.slug === slug)?.nazwa ?? slug}: ${saved.message}`);
+        done++;
+        progress();
+      }
+    };
+    await Promise.all([worker(), worker(), worker()]);
+    setFilling("");
+    setFillNote([`Dodano zdjęcia do postów: ${added}.${tryb === "ai" && added ? " Sprawdź, czy produkty wyglądają jak prawdziwe." : ""}`, unknown && `Nie wiem, o jakim produkcie są posty: ${unknown}. Otwórz je i wybierz produkt.`, ...problems].filter(Boolean).join(" "));
+  }
+
   const approved = plan?.posty.filter((p) => p.zatwierdzony).length ?? 0;
   const inView = plan?.posty.filter((p) => (channel === "all" || p.kanal === channel) && (kind === "all" || formatOf(p) === kind)) ?? [];
   const visible = inView.filter((p) => status === "all" || postStatus(p) === status);
@@ -578,6 +629,7 @@ export default function ContentPlan({ odswiez, onOpen }: { /** Post otwarty na c
       folders={folders}
       inFolder={Boolean(auto)}
       online={Boolean(auto?.online)}
+      products={produkty}
       onChange={(change) => update(p.id, change)}
       onAdd={(file) => addFile(file, file.name, "dodane")}
       onCopy={(profil) => copyTo(p, profil)}
@@ -703,8 +755,8 @@ export default function ContentPlan({ odswiez, onOpen }: { /** Post otwarty na c
             {(
               [
                 ["all", "Wszystkie posty", plan.posty.length],
-                ["sprawdz", "Do sprawdzenia", count("sprawdz")],
-                ["popraw", "Do poprawy", count("popraw")],
+                ["sprawdz", "Czekają na zatwierdzenie", count("sprawdz")],
+                ["popraw", "Do uzupełnienia", count("popraw")],
                 ["zatwierdzony", "Zatwierdzone", count("zatwierdzony")],
               ] as const
             ).map(([key, label, n]) => (
@@ -714,6 +766,23 @@ export default function ContentPlan({ odswiez, onOpen }: { /** Post otwarty na c
               </button>
             ))}
           </div>
+
+          {(noPhoto.length > 0 || filling) && (
+            <div className="reel-box plan-fill">
+              <p>
+                {filling || `Posty bez zdjęcia: ${noPhoto.length}. Dodam po jednym obrazie na produkt, a Ty potem je sprawdzisz.`}
+              </p>
+              <div className="reel-buttons">
+                <button type="button" disabled={Boolean(filling)} onClick={() => fillPhotos("ai")}>
+                  Wygeneruj realistyczne obrazy
+                </button>
+                <button type="button" className="button-secondary" disabled={Boolean(filling)} onClick={() => fillPhotos("strona")}>
+                  Weź zdjęcia ze strony
+                </button>
+              </div>
+            </div>
+          )}
+          {fillNote && <p role="status" className="note">{fillNote}</p>}
 
           {fresh.total > 0 && (
             <details className="plan-fresh">
@@ -768,6 +837,7 @@ export default function ContentPlan({ odswiez, onOpen }: { /** Post otwarty na c
                           {CHANNEL_LABEL[p.kanal]}
                           {p.konto === "dragonwood.pl" ? " Dragonwood" : ""}, {FORMAT_LABEL[formatOf(p)].toLowerCase()}
                         </span>
+                        {postStatus(p) === "popraw" && <span className="plan-row-missing">{postProblems(p).join(" ")}</span>}
                       </span>
                       <span className="plan-row-end">
                         <span className={`plan-status plan-status-${postStatus(p)}`}>{STATUS_LABEL[postStatus(p)]}</span>

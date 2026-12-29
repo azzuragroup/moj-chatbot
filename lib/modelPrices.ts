@@ -20,6 +20,8 @@ export const MODEL_PRICES: Record<string, { input: number; output: number }> = {
   "google/gemini-3.8-flash": { input: 0.825, output: 4.125 },
   "google/gemini-3.1-flash-image-preview": { input: 0.5, output: 3 },
   "google/gemini-3.1-flash-image": { input: 0.5, output: 3 },
+  // Obraz to prawie same tokeny obrazu, liczone drożej niż tekst (sprawdzone 2026-12-29).
+  "google/gemini-nano-banana-3": { input: 1.5, output: 30 },
   "openai/text-embedding-3-small": { input: 0.02, output: 0 },
 };
 

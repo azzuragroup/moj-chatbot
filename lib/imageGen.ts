@@ -9,11 +9,13 @@ import {
   reportedModel,
 } from "./images";
 
-// Nano Banana 2.
-export const IMAGE_MODEL = "google/gemini-3.1-flash-image";
+// Nano Banana 3 (Google, grudzień 2026): najbardziej realistyczny i o połowę tańszy od Nano Banana 2.
+export const IMAGE_MODEL = "google/gemini-nano-banana-3";
 
 import type { ImageResult } from "./images";
 import type { UsageRecorder } from "./rateLimitCore";
+import { produktPoSlugu, produktyZPytania } from "./catalogData";
+import { productPhoto } from "./productPhoto";
 
 /**
  * Limit przed płatnym obrazem (checkRateLimit w czacie): zgoda z rejestrem użycia albo komunikat odmowy.
@@ -40,12 +42,24 @@ async function modelFromStats(apiKey: string, id: string) {
   return undefined;
 }
 
+const REFERENCE_NOTE =
+  "Załączone zdjęcie pokazuje produkt, o który chodzi. Zachowaj jego wygląd, kolor, fakturę i opakowanie z etykietą dokładnie tak jak na zdjęciu, a zmień otoczenie i ujęcie.";
+
+/** Zdjęcie ze strony firmy, gdy opis mówi o jednym produkcie z katalogu. */
+export async function referenceFor(opis: string): Promise<Uint8Array | undefined> {
+  const slugs = produktyZPytania(opis);
+  const product = slugs.length === 1 ? produktPoSlugu(slugs[0]) : undefined;
+  return product && (await productPhoto(product, false))?.data;
+}
+
 /** Generuje obraz w stylu marki. Nigdy nie rzuca błędu. */
 export async function generateBrandedImage(
   prompt: string,
   apiKey: string,
   aspectRatio: `${number}:${number}` = BRAND_ASPECT_RATIO,
   usage?: UsageRecorder,
+  // reference: zdjęcie wzorcowe produktu; ready: polecenie jest już gotowe, bez doklejania stylu marki.
+  extra: { reference?: Uint8Array; resolution?: "1K" | "2K"; ready?: boolean } = {},
 ): Promise<ImageResult> {
   // Biblioteka podaje dla obrazów tylko nazwę, o którą prosiliśmy. Faktyczny
   // model bierzemy z odpowiedzi API: z pola "model" albo ze statystyk wywołania.
@@ -74,15 +88,18 @@ export async function generateBrandedImage(
     },
   });
 
+  const text = extra.ready ? prompt : `${buildBrandedPrompt(prompt)}${extra.reference ? `\n\n${REFERENCE_NOTE}` : ""}`;
   try {
     const { image, usage: imageUsage } = await generateImage({
       model: openrouter.imageModel(IMAGE_MODEL),
-      prompt: buildBrandedPrompt(prompt),
+      prompt: extra.reference ? { text, images: [extra.reference] } : text,
       aspectRatio,
+      abortSignal: AbortSignal.timeout(75_000),
+      ...(extra.resolution && { providerOptions: { openrouter: { resolution: extra.resolution } } }),
     });
     // Rejestr użycia: tokeny z informacji o użyciu, którą zwraca AI SDK (dostawca może ich nie podać → 0).
     await usage?.add(IMAGE_MODEL, imageUsage);
-    if (!apiModel && generationId) apiModel = await modelFromStats(apiKey, generationId);
+    if (!apiModel && generationId && !extra.ready) apiModel = await modelFromStats(apiKey, generationId);
     return {
       ok: true,
       url: `data:${image.mediaType};base64,${image.base64}`,
@@ -120,7 +137,7 @@ export function createImageTool(apiKey: string, checkLimit?: ImageLimitCheck) {
       // Limit wywołań: obraz to płatna usługa – sprawdzamy przed wywołaniem modelu obrazów.
       const gate: Awaited<ReturnType<ImageLimitCheck>> = checkLimit ? await checkLimit() : { ok: true };
       if (!gate.ok) return { ok: false, message: gate.message };
-      return generateBrandedImage(opis, apiKey, BRAND_ASPECT_RATIO, gate.usage);
+      return generateBrandedImage(opis, apiKey, BRAND_ASPECT_RATIO, gate.usage, { reference: await referenceFor(opis) });
     },
     toModelOutput: ({ output }) => imageToolSpec.toModelOutput({ output }),
   });

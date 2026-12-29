@@ -5,6 +5,7 @@ import AppHeader from "./AppHeader";
 import ContentPlan from "./ContentPlan";
 import DraftPreview from "./DraftPreview";
 import { monthFolder, monthKey, productPhotos, type DraftPost } from "@/lib/contentPlanCore";
+import type { ProductOption } from "./productImage";
 import type { PlannerPlan, ProductCard } from "@/lib/planner";
 
 type Draft = { data: string; linkedin: string; instagram: string; tiktok: string; uwagi: string[]; przygotowano: string; zrodla: string[] };
@@ -31,7 +32,7 @@ type Photos = { month: string; months: string[]; folders: Record<string, string[
 
 const upperFirst = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
-export default function SocialPlanner() {
+export default function SocialPlanner({ produkty }: { produkty: ProductOption[] }) {
   const [month, setMonth] = useState(defaultMonth);
   const [plan, setPlan] = useState<PlannerPlan | null>(null);
   const [planLoading, setPlanLoading] = useState(false);
@@ -69,8 +70,12 @@ export default function SocialPlanner() {
     setPlanError("");
     setSaved("");
     setSaveError("");
-    const there = (await loadPhotos())?.months.some((m) => monthKey(m) === month);
-    if ((there || Object.keys(drafts).length > 0) && !window.confirm(there ? "Ten miesiąc ma już plan. Nowe szkice dopiszę do niego, a z poprzedniego rozpisania zastąpię tylko te, których nikt nie poprawił ani nie zatwierdził. Reszta zostaje bez zmian. Rozpisać?" : "Rozpisać miesiąc od nowa? Obecne szkice znikną.")) return setPlanLoading(false);
+    // Rozpisany miesiąc nie pyta o nic drugi raz: po prostu pokazuje się na liście u góry.
+    if ((await loadPhotos())?.months.some((m) => monthKey(m) === month)) {
+      setAdded({ miesiac: monthFolder(month) });
+      return setPlanLoading(false);
+    }
+    if (Object.keys(drafts).length > 0 && !window.confirm("Rozpisać miesiąc od nowa? Obecne szkice znikną.")) return setPlanLoading(false);
     let next: PlannerPlan;
     try {
       next = (await post({ mode: "plan", miesiac: month })).plan;
@@ -203,8 +208,15 @@ export default function SocialPlanner() {
   }
 
   // Od razu wiadomo, które miesiące są już rozpisane.
+  // Formularz sam ustawia się na pierwszy miesiąc, który nie ma jeszcze planu.
   useEffect(() => {
-    void loadPhotos();
+    void loadPhotos().then((p) => {
+      const taken = new Set(p?.months.map((m) => monthKey(m)));
+      if (taken.size) setMonth((m) => {
+        while (taken.has(m)) m = new Date(Date.UTC(Number(m.slice(0, 4)), Number(m.slice(5)), 15)).toISOString().slice(0, 7);
+        return m;
+      });
+    });
   }, []);
 
   // Po rozpisaniu lista u góry pokazuje ten miesiąc.
@@ -304,9 +316,9 @@ export default function SocialPlanner() {
   return (
     <main className="page page-wide">
       <AppHeader />
-      <ContentPlan odswiez={added} onOpen={setPostOpen} />
+      <ContentPlan produkty={produkty} odswiez={added} onOpen={setPostOpen} />
       <div hidden={postOpen}>
-      <h2>Nowe szkice z katalogu</h2>
+      <h2>Rozpisz kolejny miesiąc</h2>
       <p style={{ color: "var(--muted)", marginTop: 0 }}>
         Cały miesiąc od razu: 3 posty w tygodniu (pon., śr., pt.), każdy z produktem z katalogu Azzura Group i tekstem na
         Instagram, LinkedIn i TikTok. Gotowe posty zapisują się w planie miesiąca u góry.
@@ -317,11 +329,13 @@ export default function SocialPlanner() {
           <span>Miesiąc</span>
           <input type="month" value={month} min="2024-01" max="2035-12" disabled={busy} onChange={(e) => pickMonth(e.target.value)} required />
         </label>
-        <button type="submit" disabled={!month || busy}>
-          {busy ? "Rozpisuję miesiąc…" : planned ? "Rozpisz od nowa" : "Rozpisz cały miesiąc"}
-        </button>
+        {(!planned || busy) && (
+          <button type="submit" disabled={!month || busy}>
+            {busy ? "Rozpisuję miesiąc…" : "Rozpisz cały miesiąc"}
+          </button>
+        )}
       </form>
-      {planned && !busy && <p role="status" className="note">Ten miesiąc jest już rozpisany. Posty z Twoimi zmianami są na liście u góry.</p>}
+      {planned && !busy && <p role="status" className="note">{saved || "Ten miesiąc jest już rozpisany. Na liście u góry widać, co jest zatwierdzone, a co czeka."}</p>}
 
       {planError && (
         <div role="alert" className="error" style={{ marginTop: 16 }}>
@@ -329,7 +343,8 @@ export default function SocialPlanner() {
         </div>
       )}
 
-      {plan && (
+      {/* Wszystko zapisane: posty są już na liście u góry, więc nie pokazujemy ich drugi raz. */}
+      {plan && !(saved && !isWriting && !saveError && missing.length === 0) && (
         <section style={{ marginTop: 20 }} aria-label="Szkice na cały miesiąc">
           {plan.swietaBlad && (
             <p className="warning">

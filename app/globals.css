@@ -4849,6 +4849,29 @@ body.nav-open {
   color: var(--muted);
 }
 
+.plan-row-missing {
+  font-size: var(--text-sm);
+  color: var(--warning);
+}
+
+.plan-fill {
+  margin: 16px 0;
+}
+
+.plan-fill p {
+  margin: 0;
+}
+
+.product-image label:has(select) {
+  display: grid;
+  gap: 6px;
+}
+
+.product-image select {
+  width: 100%;
+  min-width: 0;
+}
+
 .plan-status {
   padding: 4px 10px;
   border: 1px solid var(--line);
@@ -6961,10 +6984,25 @@ button.link-button:hover:not(:disabled) {
   margin: 0;
 }
 
-@media (max-width: 860px) {
+/* Szerokość samego planu, a nie okna, bo obok jest menu. */
+.plan-edit {
+  container-type: inline-size;
+}
+
+@container (max-width: 900px) {
+  .plan-edit > .reel {
+    grid-template-columns: minmax(200px, 38cqi) minmax(0, 1fr);
+    gap: 18px;
+  }
+}
+
+@container (max-width: 540px) {
   .plan-edit > .reel {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+
+@media (max-width: 860px) {
 
   .reel-finish {
     margin: 0 -14px -14px;

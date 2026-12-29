@@ -1,6 +1,7 @@
 import { tool } from "ai";
 import { z } from "zod";
 import { szukajProduktow } from "./catalogData";
+import { productPhoto } from "./productPhoto";
 import { generateBrandedImage, type ImageLimitCheck } from "./imageGen";
 import { IG_HEIGHT, IG_MAX_CAPTION, IG_MAX_HASHTAGS, IG_WIDTH, buildCaption } from "./instagramPost";
 
@@ -52,6 +53,7 @@ export function createInstagramTool(apiKey: string, checkLimit?: ImageLimitCheck
             apiKey,
             "4:5",
             gate.usage,
+            { reference: (await productPhoto(znaleziony, false))?.data },
           );
       return {
         ok: true,
