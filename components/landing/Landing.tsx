@@ -230,7 +230,7 @@ export default function Landing() {
         </nav>
       </header>
 
-      <main className="ai" data-scena="0">
+      <main className="ai" data-scena="">
         <div className="ai-tlo">
           <Swiatlo />
         </div>

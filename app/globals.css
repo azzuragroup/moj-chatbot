@@ -5325,33 +5325,18 @@ span.plan-thumb {
 }
 
 /* ==========================================================================
-   Strona główna: światło i kolor. Kolory ze strony azzuragroup.com: grafit, granat, błękit.
-   Tło i punkty rysuje components/landing/Swiatlo.tsx, tutaj są kolory tekstu dla każdej sekcji.
+   Strona główna: światło i kolor. Kolory z prezentacji: grafit, niebieski, granat.
+   Tło i punkty rysuje components/landing/Swiatlo.tsx, tutaj jest tekst i okna z przykładami.
    ========================================================================== */
 .ai {
   --ai-ink: #ffffff;
-  --ai-cichy: #c3cdd6;
+  --ai-cichy: #cfe6f6;
   --ai-akcent: #6cc4f5;
   --ai-linia: rgba(255, 255, 255, 0.22);
   --focus-ring: #9bd5fa;
   position: relative;
   background: #1a1a1a;
   color: var(--ai-ink);
-}
-
-.ai[data-scena="3"] {
-  --ai-cichy: #e2f2fd;
-  --ai-akcent: #d3edfd;
-  --ai-linia: rgba(255, 255, 255, 0.32);
-}
-
-/* Jasne sceny: granatowy tekst na błękicie i bieli. */
-.ai:is([data-scena="2"], [data-scena="5"]) {
-  --ai-ink: #082d49;
-  --ai-cichy: #2c4d66;
-  --ai-akcent: #0a69a4;
-  --ai-linia: rgba(8, 45, 73, 0.2);
-  --focus-ring: #0a69a4;
 }
 
 .ai-tlo {
@@ -5394,7 +5379,6 @@ span.plan-thumb {
   line-height: 1.04;
   letter-spacing: -0.035em;
   text-wrap: balance;
-  transition: color 0.5s 0.25s;
 }
 
 .ai-tekst h1 {
@@ -5418,7 +5402,6 @@ span.plan-thumb {
   margin: 24px 0 0;
   font-size: 1.15rem;
   color: var(--ai-cichy);
-  transition: color 0.5s 0.25s;
 }
 
 .ai-tekst ol {
@@ -5438,7 +5421,6 @@ span.plan-thumb {
   line-height: 1.5;
   color: var(--ai-ink);
   counter-increment: krok;
-  transition: color 0.5s 0.25s, border-color 0.5s 0.25s;
 }
 
 .ai-tekst li::before {
@@ -5488,7 +5470,7 @@ span.plan-thumb {
   text-decoration-color: var(--ai-akcent);
   text-decoration-thickness: 2px;
   text-underline-offset: 7px;
-  transition: color 0.5s 0.25s, text-underline-offset 0.2s;
+  transition: text-underline-offset 0.2s;
 }
 
 .lp .ai-link:hover {
@@ -5779,27 +5761,20 @@ span.plan-thumb {
       animation-range: entry 0% entry 100%, exit 0% exit 100%;
     }
 
-    .ai-okno {
-      --ai-skad: 110px;
-    }
-
-    .ai-lewo .ai-okno {
-      --ai-skad: -110px;
-    }
   }
 }
 
 @keyframes ai-wjazd {
   from {
     opacity: 0;
-    transform: translate(var(--ai-skad, 0), 70px);
+    transform: translateY(36px);
   }
 }
 
 @keyframes ai-wyjazd {
   to {
     opacity: 0;
-    transform: translateY(-50px) scale(0.96);
+    transform: translateY(-24px);
   }
 }
 
