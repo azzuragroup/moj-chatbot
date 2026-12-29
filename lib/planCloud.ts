@@ -2,7 +2,7 @@
 import "server-only";
 import { request } from "node:https";
 import path from "node:path";
-import { addPost, cloudFileName, cloudKey, describeMonth, fileKey, freeName, isMonthFolder, MAX_CLOUD_FILE, mergeApprovals, MEDIA_TYPES, monthKey, parseContentPlan, pickMonth, putDrafts, removePost, type DraftPost, type NewPost, type PostChange } from "./contentPlanCore";
+import { addPost, cloudFileName, cloudKey, describeMonth, fileKey, freeName, isImage, isMonthFolder, MAX_CLOUD_FILE, mergeApprovals, MEDIA_TYPES, monthKey, parseContentPlan, pickMonth, putDrafts, removePost, type DraftPost, type NewPost, type PostChange } from "./contentPlanCore";
 import { getSupabase } from "./supabase";
 
 /**
@@ -83,6 +83,15 @@ export async function mediaLink(name: string, { pobierz, mini }: { pobierz: bool
   if (small) return small;
   const key = await keyOf(name);
   return key ? sign(key) : null;
+}
+
+/** Podpisany link do zdjęcia z „Materiały” (do artykułów). Plik z innego folderu: null. */
+export async function materialLink(plik: string, mini: boolean) {
+  const [top, ...rest] = plik.normalize("NFC").split("/");
+  const name = rest.at(-1) ?? "";
+  if (top !== CLOUD_FOLDERS.materialy || !isImage(name)) return null;
+  const key = cloudKey("materialy", name, rest.length > 1 ? rest[0] : "");
+  return (await keyOf(name)) === key ? mediaLink(name, { pobierz: false, mini }) : null;
 }
 
 /** Jednorazowy adres do wgrania gotowej rolki, planszy albo własnego pliku prosto do zasobnika (funkcje w internecie nie przyjmują dużych plików). */

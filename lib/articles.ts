@@ -23,8 +23,7 @@ import {
   seedsFor,
   PRIORITIES,
   TOPIC_STATUSES,
-  diagramMatchesText,
-  fitDiagram,
+  arrangeGraphics,
   hasAmount,
   headingsForGraphics,
   keepKnownLinks,
@@ -94,6 +93,16 @@ const diagramSchema = z.object({
   h2: line(200),
   alt: line(300),
   karty: z.array(z.object({ duzy: line(24), nazwa: line(60), opis: line(140) })).min(2).max(6),
+});
+
+/** Plansza prosto z modelu, bez limitów długości: za długi napis odrzuca jedną planszę, a nie cały dobór. */
+const diagramDraft = z.object({
+  rodzaj: z.enum(DIAGRAM_KINDS),
+  tytul: z.string(),
+  podtytul: z.string(),
+  h2: z.string(),
+  alt: z.string(),
+  karty: z.array(z.object({ duzy: z.string(), nazwa: z.string(), opis: z.string() })),
 });
 
 /** Zdjęcia do artykułu tylko z folderu „Materiały”. */
@@ -326,7 +335,7 @@ export async function chooseGraphics(body: GraphicsRequest, { apiKey, modelId }:
     `<taksonomie>\n${JSON.stringify(names)}\n</taksonomie>`,
     body.ostatnio.length ? `<ostatnio>\n${body.ostatnio.join(", ")}\n</ostatnio>` : "",
     `<artykul>\n${body.tytul}\n\n${body.tekst.replaceAll("</artykul>", "")}\n</artykul>`,
-    body.zdjecia.length ? `Liczba zdjęć: ${body.zdjecia.length}.` : "Nie ma zdjęć: okladka 0, zdjecia puste.",
+    body.zdjecia.length ? `<pliki>\n${body.zdjecia.map((z, i) => `${i + 1}. ${z.plik.split("/").slice(1).join(" / ")}`).join("\n")}\n</pliki>` : "Nie ma zdjęć: okladka 0, zdjecia puste.",
   ].join("\n\n");
   try {
     const result = await generateText({
@@ -344,39 +353,27 @@ export async function chooseGraphics(body: GraphicsRequest, { apiKey, modelId }:
           okladka: z.number().int(),
           okladkaAlt: z.string(),
           zdjecia: z.array(z.object({ nr: z.number().int(), h2: z.string(), alt: z.string() })),
-          schematy: z.array(diagramSchema),
+          schematy: z.array(diagramDraft),
           kategorie: z.array(z.string()),
           marki: z.array(z.string()),
           tagi: z.array(z.string()),
         }),
       }),
-      maxOutputTokens: 6000,
-      reasoning: "low",
-      timeout: { totalMs: 48_000 },
+      // Bez osobnego limitu namysł zjadał całą odpowiedź i brakowało miejsca na plansze.
+      maxOutputTokens: 8000,
+      providerOptions: { openrouter: { reasoning: { max_tokens: 1500 } } },
+      timeout: { totalMs: 75_000 },
     });
     await usage?.add(modelId, result.usage);
     if (result.finishReason !== "stop") return fail("Asystent nie dokończył doboru grafik. Spróbuj ponownie.");
     const out = result.output;
-    const used = new Set<string>();
-    // Jedna grafika pod śródtytułem i każde zdjęcie raz.
-    const photo = (nr: number, h2: string, alt: string) => {
-      const plik = body.zdjecia[nr - 1]?.plik;
-      if (!plik || used.has(plik) || (h2 && (!headings.includes(h2) || used.has(h2)))) return [];
-      used.add(plik).add(h2);
-      return [{ plik, h2, alt: alt.trim().slice(0, 300) }];
-    };
     const pick = (list: string[], known: string[], max: number) => [...new Set(list)].filter((n) => known.includes(n)).slice(0, max);
-    const zdjecia = [...photo(out.okladka, "", out.okladkaAlt), ...out.zdjecia.flatMap((z) => (z.h2 ? photo(z.nr, z.h2, z.alt) : []))].slice(0, 4);
     const unsafe = (value: unknown) => {
       const all = collectStrings(value).join("\n");
       return leaksInstructions(all) || mentionsOmittedBrand(all) || hasAmount(all) || findOfferPromises(all).length > 0;
     };
-    // Schemat z kwotą albo obietnicą wypada sam, reszta grafik zostaje.
-    const kinds = new Set<string>();
-    const schematy = out.schematy
-      .map(fitDiagram)
-      .filter((d) => !unsafe(d) && headings.includes(d.h2) && !used.has(d.h2) && !kinds.has(d.rodzaj) && diagramMatchesText(d, body.tekst) && kinds.add(d.rodzaj) && used.add(d.h2))
-      .slice(0, 4);
+    // Plansza z kwotą, obietnicą albo za długim napisem wypada sama, reszta grafik zostaje.
+    const { zdjecia, schematy } = arrangeGraphics(out, { pliki: body.zdjecia.map((z) => z.plik), tekst: body.tekst, ok: (d) => diagramSchema.safeParse(d).success && !unsafe(d) });
     const grafiki: Graphics = {
       zdjecia,
       schematy,
@@ -389,7 +386,7 @@ export async function chooseGraphics(body: GraphicsRequest, { apiKey, modelId }:
   } catch (error) {
     if (NoObjectGeneratedError.isInstance(error) || NoOutputGeneratedError.isInstance(error)) return fail("Asystent zwrócił grafiki w złym formacie. Spróbuj ponownie.");
     if (APICallError.isInstance(error)) return fail(describeModelError(error.statusCode, `${error.message} ${error.responseBody ?? ""}`, "chat"));
-    return fail("Nie udało się dobrać grafik. Spróbuj ponownie.");
+    return fail((error as { name?: string } | null)?.name === "TimeoutError" ? "Dobór grafik trwał za długo. Spróbuj ponownie." : "Nie udało się dobrać grafik. Spróbuj ponownie.");
   }
 }
 

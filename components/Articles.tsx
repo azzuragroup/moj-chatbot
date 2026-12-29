@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { mentionsOmittedBrand } from "@/lib/omittedBrands";
 import type { AuthorKey, BlogPost, SavedArticle, TopicInput, TopicStatus } from "@/lib/articlesCore";
 import {
+  missingGraphics,
   MAX_SOURCE,
   DETAILS,
   DETAIL_KEYS,
@@ -459,11 +460,13 @@ export default function Articles({ produkty }: { produkty: Product[] }) {
     setStep(3);
     try {
       const brief = { ...form, fraza: article.fraza };
-      const grafiki = await chooseGraphics(brief, article.tekst, await loadPhotos({ ...brief, tresc: photoTopic(article.tekst) }, Math.floor(Math.random() * 3), [...usedPhotos(earlierThan(form.id)), ...usedPhotos([article])]), earlierThan(form.id));
+      const { photos, powod } = await loadPhotos({ ...brief, tresc: photoTopic(article.tekst) }, Math.floor(Math.random() * 3), [...usedPhotos(earlierThan(form.id)), ...usedPhotos([article])]);
+      const grafiki = await chooseGraphics(brief, article.tekst, photos, earlierThan(form.id));
       const next = { ...article, grafiki };
       setArticle(next);
       setUnsaved(true);
       await save(next, form.id);
+      setError(missingGraphics(grafiki, powod));
     } catch (e) {
       setError(messageOf(e));
     } finally {

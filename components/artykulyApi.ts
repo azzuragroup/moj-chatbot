@@ -1,5 +1,5 @@
 import type { ArticlePhoto, AuthorKey, Diagram, Graphics, SavedArticle } from "@/lib/articlesCore";
-import { recentIdeas, headingsForGraphics } from "@/lib/articlesCore";
+import { headingsForGraphics, missingGraphics, photoKey, recentIdeas } from "@/lib/articlesCore";
 import { cropPhoto, drawDiagram } from "./schemat";
 
 /** Zapytania zakładki „Artykuły SEO” i kolejne kroki pisania oraz wysyłki. */
@@ -43,11 +43,12 @@ function dataUrl(blob: Blob): Promise<string> {
   });
 }
 
-/** Zdjęcia z folderu „Materiały” pasujące do tematu, z miniaturami. Bez folderu (wersja w internecie): pusta lista. */
-export async function loadPhotos(brief: Pick<Brief, "tytul" | "fraza" | "produkt"> & { tresc?: string }, strona: number, used: string[] = []): Promise<Photo[]> {
-  const { zdjecia } = (await call(`/api/artykuly/zdjecia?${new URLSearchParams({ tytul: brief.tytul, fraza: brief.fraza, produkt: brief.produkt, tresc: brief.tresc ?? "", strona: String(strona) })}`)) as { zdjecia: string[] };
+/** Zdjęcia z folderu „Materiały” pasujące do tematu, z miniaturami. Pusta lista ma `powod`: co powiedzieć osobie. */
+export async function loadPhotos(brief: Pick<Brief, "tytul" | "fraza" | "produkt"> & { tresc?: string }, strona: number, used: string[] = []): Promise<{ photos: Photo[]; powod: string }> {
+  const { zdjecia, powod = "" } = (await call(`/api/artykuly/zdjecia?${new URLSearchParams({ tytul: brief.tytul, fraza: brief.fraza, produkt: brief.produkt, tresc: brief.tresc ?? "", strona: String(strona) })}`)) as { zdjecia: string[]; powod?: string };
   // Zdjęć z ostatnich artykułów nie proponujemy, chyba że innych nie ma.
-  const fresh = zdjecia.filter((z) => !used.includes(z));
+  const old = new Set(used.map(photoKey));
+  const fresh = zdjecia.filter((z) => !old.has(photoKey(z)));
   const all = await Promise.all(
     (fresh.length >= 4 ? fresh : zdjecia).map(async (plik) => {
       const res = await fetch(photoUrl(plik, true)).catch(() => null);
@@ -55,7 +56,8 @@ export async function loadPhotos(brief: Pick<Brief, "tytul" | "fraza" | "produkt
       return blob?.type === "image/webp" && blob.size < 85_000 ? [{ plik, mini: await dataUrl(blob) }] : [];
     }),
   );
-  return all.flat();
+  const photos = all.flat();
+  return { photos, powod: powod || (photos.length ? "" : "Nie udało się wczytać zdjęć. Spróbuj ponownie.") };
 }
 
 export async function chooseGraphics(brief: Pick<Brief, "tytul" | "fraza" | "produkt">, tekst: string, photos: Photo[], earlier: SavedArticle[]): Promise<Graphics> {
@@ -93,7 +95,9 @@ export async function writeAll(brief: Brief, earlier: SavedArticle[], done: Prog
   const article: SavedArticle = { fraza: brief.fraza, frazy: brief.frazy, produkt: brief.produkt, plan: done.plan, tekst: done.tekst };
   let uwaga = "";
   try {
-    article.grafiki = await chooseGraphics(brief, done.tekst, await loadPhotos({ ...brief, tresc: photoTopic(done.tekst) }, 0, usedPhotos(earlier)), earlier);
+    const { photos, powod } = await loadPhotos({ ...brief, tresc: photoTopic(done.tekst) }, 0, usedPhotos(earlier));
+    article.grafiki = await chooseGraphics(brief, done.tekst, photos, earlier);
+    uwaga = missingGraphics(article.grafiki, powod);
   } catch (e) {
     // Tekst jest gotowy, więc brak grafik go nie kasuje.
     uwaga = `Tekst jest gotowy, ale bez grafik. ${messageOf(e)}`;

@@ -7,7 +7,7 @@ import { checkRateLimit, limitJsonResponse } from "@/lib/rateLimit";
 import { logSecurityEvent } from "@/lib/securityEvents";
 import { getCurrentUser, getUserDb } from "@/lib/supabase/server";
 
-export const maxDuration = 60;
+export const maxDuration = 90; // dobór grafik ogląda do 24 zdjęć i trwa najdłużej
 
 /** Pisanie artykułu na bloga: plan, dwie części tekstu i dobór grafik (każde zapytanie to jedno wywołanie modelu). */
 export async function POST(req: Request) {

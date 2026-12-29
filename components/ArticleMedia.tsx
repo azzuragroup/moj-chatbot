@@ -91,10 +91,10 @@ export default function ArticleMedia({
   async function browse(strona: number) {
     setNote("Szukam zdjęć…");
     try {
-      const list = await loadPhotos({ tytul, fraza: article.fraza, produkt: article.produkt ?? "", tresc: photoTopic(article.tekst) }, strona);
+      const { photos: list, powod } = await loadPhotos({ tytul, fraza: article.fraza, produkt: article.produkt ?? "", tresc: photoTopic(article.tekst) }, strona);
       setPhotos(list);
       setPage(strona);
-      setNote(list.length ? "" : "Nie ma zdjęć do tego tematu.");
+      setNote(powod);
     } catch (e) {
       setNote(messageOf(e));
     }

@@ -149,7 +149,7 @@ test("endpointy: najpierw sesja, potem limit, a tematy tylko klientem osoby", ()
   const site = read("app/api/artykuly/wordpress/route.ts");
   assert.ok(site.indexOf("status: 401") < site.indexOf("isAdminEmail(user.email)"));
   for (const m of ["GET", "POST"]) assert.match(site, new RegExp(`function ${m}\\([^)]*\\) \\{\\s+(return|const no =) \\(?await denied\\(\\)`));
-  assert.match(read("app/api/artykuly/zdjecia/route.ts"), /planFolderEnabled\(\) && isAdminEmail\(user\.email\)/);
+  assert.match(read("app/api/artykuly/zdjecia/route.ts"), /const allowed = isAdminEmail\(user\.email\)/);
   const topics = read("app/api/artykuly/tematy/route.ts");
   assert.equal(topics.match(/if \(!\(await getCurrentUser\(\)\)\) return unauthorized\(\);/g).length, 4);
   assert.doesNotMatch(topics, /getSupabase\(|user_id:/);
@@ -310,6 +310,24 @@ test("plansze: rysunek tylko z pasującymi danymi, inaczej zwykłe karty", () =>
   assert.equal(d("dom", "dach", "piwnica"), "karty");
   // Każdy rodzaj jest opisany w instrukcji doboru.
   for (const k of a.DIAGRAM_KINDS) assert.match(a.GRAPHICS_PROMPT, new RegExp(`  ${k} – `));
+});
+
+test("układ grafik: pomyłka modelu nie zabiera grafiki, a brak jest nazwany", () => {
+  const tekst = ["A – jeden.", "B", "C", "D"].map((h) => `## ${h}\n\nPłyta 10 mm.`).join("\n\n");
+  const d = (rodzaj, h2, duzy = "", tytul = "Tytuł") => ({ rodzaj, tytul, podtytul: "", h2, alt: "x", karty: [{ duzy, nazwa: "n", opis: "" }, { duzy: "", nazwa: "m", opis: "" }] });
+  const run = (out, ok = () => true) => a.arrangeGraphics({ okladka: 0, okladkaAlt: "", zdjecia: [], schematy: [], ...out }, { pliki: ["p1", "p2"], tekst, ok });
+  // Brak grafiki głównej: zostaje nią pierwsze zdjęcie. Śródtytuł różni się tylko znakami.
+  assert.deepEqual(run({ zdjecia: [{ nr: 2, h2: "a - jeden", alt: "opis" }, { nr: 9, h2: "B", alt: "" }] }).zdjecia, [{ plik: "p2", h2: "", alt: "opis" }]);
+  // Dwa razy „karty” i plansza pod zdjęciem: wchodzą, gdy inaczej byłoby za mało.
+  const r = run({ okladka: 1, zdjecia: [{ nr: 2, h2: "C", alt: "" }], schematy: [d("karty", "A – jeden."), d("karty", "B"), d("kroki", "C"), d("lista", "D", "99 mm")] });
+  assert.deepEqual(r.schematy.map((s) => s.h2), ["A – jeden.", "B", "C"]);
+  assert.equal(run({ schematy: [d("karty", "A – jeden."), d("lista", "B")] }, (s) => s.rodzaj !== "lista").schematy.length, 1);
+  assert.ok(a.diagramMatchesText(d("karty", "B", "", "2 błędy przy montażu"), tekst));
+  assert.ok(!a.diagramMatchesText(d("karty", "B", "", "2 mm luzu"), tekst));
+  assert.equal(a.missingGraphics({ zdjecia: [{}], schematy: [{}, {}, {}] }), "");
+  assert.match(a.missingGraphics({ zdjecia: [], schematy: [{}] }, "Powód."), /^Powód\. Plansze: 1 zamiast 3/);
+  assert.equal(a.photoKey("Materiały/Dragonwood/Kolory/Oak/a.jpg"), a.photoKey("Materiały/Dragonwood/A.jpg"));
+  assert.notEqual(a.photoKey("Materiały/Fibrex/a.jpg"), a.photoKey("Materiały/BoardeX/a.jpg"));
 });
 
 test("produkty do panelu bocznego: tylko te, do których linkuje artykuł", () => {

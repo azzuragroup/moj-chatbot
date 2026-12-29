@@ -558,12 +558,14 @@ const ILLUSTRATED = /najczęstsze pytania/i;
 export const headingsForGraphics = (tekst: string) => sections(tekst).map((s) => s.h2).filter((h) => h && !ILLUSTRATED.test(h));
 
 export const GRAPHICS_PROMPT = `Dobierasz grafiki i kategorie do gotowego artykułu na bloga Azzura Group, dystrybutora materiałów budowlanych.
-Zdjęcia są ponumerowane w kolejności, w jakiej je dostajesz, od 1.
+Zdjęcia są ponumerowane w kolejności, w jakiej je dostajesz, od 1. W <pliki> są ich foldery i nazwy: podpowiadają produkt, kolor
+i gatunek drewna. Nie wybieraj zdjęcia, którego nazwa wskazuje na inny materiał niż ten z artykułu, i nie przepisuj nazw plików.
 
 - okladka: numer zdjęcia, które najlepiej pokazuje temat artykułu: ostre, bez ludzi z rozpoznawalną twarzą,
-  bez napisów, zrzutów ekranu i cudzych logo. 0, gdy żadne nie pasuje.
-- zdjecia: 0–3 inne zdjęcia pod wybrane śródtytuły. Tylko gdy zdjęcie naprawdę pokazuje to, o czym jest sekcja.
-- schematy: 3–4 plansze pod śródtytuły, pod którymi nie ma zdjęcia, każda innego rodzaju. Plansza ma pokazać coś,
+  bez napisów, zrzutów ekranu i cudzych logo. Każdy artykuł potrzebuje grafiki głównej, więc 0 tylko wtedy,
+  gdy żadne zdjęcie nie pokazuje materiału z artykułu.
+- zdjecia: 2–3 inne zdjęcia pod wybrane śródtytuły. Mniej tylko wtedy, gdy zdjęcia nie pokazują tego, o czym są sekcje.
+- schematy: 4 plansze, każda pod innym śródtytułem i innego rodzaju, najlepiej tam, gdzie nie ma zdjęcia. Plansza ma pokazać coś,
   czego nie widać z samego tekstu, a nie powtarzać listę obok. Najpierw sięgaj po rodzaje, których nie ma w <ostatnio>.
   Rodzaje (pole duzy zależy od rodzaju):
   karty – 3–4 warianty obok siebie, np. dobór grubości; duzy: wymiar.
@@ -608,7 +610,61 @@ export function fitDiagram(d: Diagram): Diagram {
 export function diagramMatchesText(d: Diagram, tekst: string) {
   const known = new Set([...tekst.matchAll(/\d+(?:[.,]\d+)?/g)].map((m) => m[0].replace(",", ".")));
   const values = d.karty.every((k, i) => k.duzy.trim() === String(i + 1)) ? d.karty.map((k) => `${k.nazwa} ${k.opis}`) : d.karty.map((k) => Object.values(k).join(" "));
-  return [d.tytul, d.podtytul, ...values].every((v) => [...v.matchAll(/\d+(?:[.,]\d+)?/g)].every((m) => known.has(m[0].replace(",", "."))));
+  // „4 błędy przy montażu” na planszy z czterema kartami to liczba kart, a nie dana techniczna.
+  const count = String(d.karty.length);
+  const fits = (v: string) => [...v.matchAll(/\d+(?:[.,]\d+)?/g)].every((m) => known.has(m[0].replace(",", ".")));
+  return fits(d.tytul.replace(new RegExp(`^${count} (?=\\p{L}{3})`, "u"), "")) && fits(d.podtytul) && values.every((v) => fits(v));
+}
+
+/** Tyle plansz ma mieć artykuł co najmniej, a tyle najwyżej. */
+export const DIAGRAM_COUNT = [3, 4] as const;
+
+/**
+ * Układa propozycje modelu w artykule. Pojedyncza pomyłka (śródtytuł z inną kropką, dwie plansze tego samego rodzaju)
+ * nie zabiera grafiki, dopóki jest dla niej miejsce. `ok` odrzuca planszę z niedozwoloną treścią.
+ */
+export function arrangeGraphics(
+  out: { okladka: number; okladkaAlt: string; zdjecia: { nr: number; h2: string; alt: string }[]; schematy: Diagram[] },
+  { pliki, tekst, ok }: { pliki: string[]; tekst: string; ok: (d: Diagram) => boolean },
+): Pick<Graphics, "zdjecia" | "schematy"> {
+  const headings = headingsForGraphics(tekst);
+  const norm = (t: string) => plain(t).replace(/[^a-z0-9]+/g, " ").trim();
+  const heading = (h: string) => headings.find((x) => x === h) ?? headings.find((x) => norm(x) === norm(h)) ?? "";
+
+  const zdjecia: ArticlePhoto[] = [];
+  const add = (nr: number, h2: string, alt: string) => {
+    const plik = pliki[nr - 1];
+    if (plik && !zdjecia.some((z) => z.plik === plik || z.h2 === h2)) zdjecia.push({ plik, h2, alt: alt.trim().slice(0, 300) });
+  };
+  add(out.okladka, "", out.okladkaAlt);
+  for (const z of out.zdjecia) if (heading(z.h2)) add(z.nr, heading(z.h2), z.alt);
+  // Bez grafiki głównej wpisu nie da się opublikować, więc zostaje nią pierwsze zdjęcie z tekstu.
+  if (zdjecia.length && !zdjecia.some((z) => !z.h2)) zdjecia[0].h2 = "";
+  zdjecia.splice(4);
+
+  const [min, max] = DIAGRAM_COUNT;
+  const good = out.schematy.map((d) => fitDiagram({ ...d, h2: heading(d.h2) })).filter((d) => d.h2 && diagramMatchesText(d, tekst) && ok(d));
+  const schematy: Diagram[] = [];
+  const free = (d: Diagram) => !schematy.some((s) => s.h2 === d.h2);
+  for (const d of good) if (schematy.length < max && free(d) && !schematy.some((s) => s.rodzaj === d.rodzaj) && !zdjecia.some((z) => z.h2 === d.h2)) schematy.push(d);
+  // Za mało plansz: lepsza druga tego samego rodzaju albo pod zdjęciem niż żadna.
+  for (const d of good) if (schematy.length < min && free(d)) schematy.push(d);
+  return { zdjecia, schematy };
+}
+
+/** To samo zdjęcie na komputerze i w internecie: tam jest jeden poziom podfolderów, więc liczy się produkt i nazwa pliku. */
+export function photoKey(plik: string) {
+  const parts = plik.normalize("NFC").split("/");
+  return [parts.length > 2 ? parts[1] : "", parts.at(-1)].join("/").toLowerCase();
+}
+
+/** Czego brakuje po doborze grafik, żeby osoba nie musiała zgadywać. */
+export function missingGraphics(g: Pick<Graphics, "zdjecia" | "schematy">, powod = ""): string {
+  const lacks = [
+    ...(!g.zdjecia.length ? [powod || "Żadne zdjęcie z folderu „Materiały” nie pasowało do tego artykułu."] : []),
+    ...(g.schematy.length < DIAGRAM_COUNT[0] ? [`Plansze: ${g.schematy.length} zamiast ${DIAGRAM_COUNT[0]}, bo reszta miała dane, których nie ma w artykule.`] : []),
+  ];
+  return lacks.length ? `${lacks.join(" ")} Możesz kliknąć „Dobierz od nowa” albo „Dodaj zdjęcie”.` : "";
 }
 
 /** Nazwa pliku z opisu zdjęcia: „płyta-komorowa…” bez polskich znaków. */
