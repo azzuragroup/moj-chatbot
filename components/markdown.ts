@@ -3,7 +3,7 @@
  * Zwraca drzewo danych (bez HTML) – komponent rysuje je jako elementy React,
  * więc żaden tekst od modelu nie zostanie wykonany jako kod.
  * Obsługuje: **pogrubienie**, *kursywę*, `kod`, linki, nagłówki #, listy -/1.,
- * cytaty > i linię ---. Reszta zostaje zwykłym tekstem.
+ * cytaty >, tabele | i linię ---. Reszta zostaje zwykłym tekstem.
  */
 
 // Linki rozpoznajemy tak samo jak w links.ts (kopia, bo testy Node nie przyjmują importów bez rozszerzenia).
@@ -48,6 +48,7 @@ export type Block =
   | { type: "paragraph"; lines: Inline[][] }
   | { type: "list"; ordered: boolean; start: number; items: Inline[][] }
   | { type: "quote"; lines: Inline[][] }
+  | { type: "table"; head: Inline[][]; rows: Inline[][][] }
   | { type: "hr" };
 
 // **x** / __x__, *x*, _x_ (podkreślenia tylko na granicy słowa, żeby nie psuć nazw_typu_snake).
@@ -92,9 +93,14 @@ const HEADING = /^\s{0,3}(#{1,4})\s+(.+?)\s*#*\s*$/;
 const BULLET = /^\s*[-*•+]\s+(.*)$/;
 const ORDERED = /^\s*(\d{1,3})[.)]\s+(.*)$/;
 const QUOTE = /^\s*>\s?(.*)$/;
+const TABLE_ROW = /^\s*\|.*\|\s*$/;
+const TABLE_LINE = /^\s*\|(?:\s*:?-+:?\s*\|)+\s*$/;
 const HR = /^\s*(?:-{3,}|\*{3,}|_{3,})\s*$/;
 
-/** Cały tekst → bloki (akapity, nagłówki, listy, cytaty). */
+/** Wiersz tabeli „| a | b |” → komórki. */
+const cells = (line: string) => line.trim().slice(1, -1).split(/(?<!\\)\|/).map((c) => parseInline(c.trim().replace(/\\\|/g, "|")));
+
+/** Cały tekst → bloki (akapity, nagłówki, listy, cytaty, tabele). */
 export function parseMarkdown(text: string): Block[] {
   const blocks: Block[] = [];
   const lines = text.replace(/\r\n?/g, "\n").split("\n");
@@ -108,6 +114,13 @@ export function parseMarkdown(text: string): Block[] {
     if (HR.test(line)) {
       blocks.push({ type: "hr" });
       i++;
+      continue;
+    }
+    // Tabela: wiersz nagłówka, a pod nim linia z myślnikami.
+    if (TABLE_ROW.test(line) && TABLE_LINE.test(lines[i + 1] ?? "")) {
+      const rows: Inline[][][] = [];
+      for (i += 2; i < lines.length && TABLE_ROW.test(lines[i]); i++) rows.push(cells(lines[i]));
+      blocks.push({ type: "table", head: cells(line), rows });
       continue;
     }
     const h = line.match(HEADING);
@@ -151,7 +164,8 @@ export function parseMarkdown(text: string): Block[] {
       !BULLET.test(lines[i]) &&
       !ORDERED.test(lines[i]) &&
       !QUOTE.test(lines[i]) &&
-      !HR.test(lines[i])
+      !HR.test(lines[i]) &&
+      !(TABLE_ROW.test(lines[i]) && TABLE_LINE.test(lines[i + 1] ?? ""))
     ) {
       para.push(parseInline(lines[i]));
       i++;
@@ -160,3 +174,75 @@ export function parseMarkdown(text: string): Block[] {
   }
   return blocks;
 }
+
+const escapeHtml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+function inlineHtml(parts: Inline[]): string {
+  return parts
+    .map((p) => {
+      if (p.type === "bold") return `<strong>${inlineHtml(p.children)}</strong>`;
+      if (p.type === "italic") return `<em>${inlineHtml(p.children)}</em>`;
+      if (p.type === "code") return `<code>${escapeHtml(p.text)}</code>`;
+      return p.type === "link" && /^https?:\/\//i.test(p.href) ? `<a href="${escapeHtml(p.href)}">${escapeHtml(p.text)}</a>` : escapeHtml(p.text);
+    })
+    .join("");
+}
+
+/** Markdown → HTML do schowka (wklejenie do WordPressa zachowuje śródtytuły, listy, linki i tabelę). */
+export function markdownToHtml(text: string): string {
+  return parseMarkdown(text)
+    .map((b) => {
+      switch (b.type) {
+        case "heading":
+          return `<h${b.level}>${inlineHtml(b.content)}</h${b.level}>`;
+        case "list": {
+          const tag = b.ordered ? "ol" : "ul";
+          return `<${tag}>${b.items.map((x) => `<li>${inlineHtml(x)}</li>`).join("")}</${tag}>`;
+        }
+        case "table": {
+          const row = (cs: Inline[][], tag: string) => `<tr>${cs.map((c) => `<${tag}>${inlineHtml(c)}</${tag}>`).join("")}</tr>`;
+          return `<table><thead>${row(b.head, "th")}</thead><tbody>${b.rows.map((r) => row(r, "td")).join("")}</tbody></table>`;
+        }
+        case "hr":
+          return "<hr>";
+        default: {
+          const inner = b.lines.map(inlineHtml).join("<br>");
+          return b.type === "quote" ? `<blockquote><p>${inner}</p></blockquote>` : `<p>${inner}</p>`;
+        }
+      }
+    })
+    .join("\n");
+}
+
+/** Markdown → bloki edytora WordPressa, w takim zapisie jak obecne wpisy na blogu. */
+export function markdownToBlocks(text: string): string {
+  const wrap = (name: string, html: string, attrs?: object) => `<!-- wp:${name}${attrs ? ` ${JSON.stringify(attrs)}` : ""} -->\n${html}\n<!-- /wp:${name} -->`;
+  const paragraph = (lines: Inline[][]) => wrap("paragraph", `<p>${lines.map(inlineHtml).join("<br>")}</p>`);
+  return parseMarkdown(text)
+    .map((b) => {
+      switch (b.type) {
+        case "heading": {
+          const level = Math.max(2, b.level);
+          return wrap("heading", `<h${level} class="wp-block-heading">${inlineHtml(b.content)}</h${level}>`, level === 2 ? undefined : { level });
+        }
+        case "list": {
+          const tag = b.ordered ? "ol" : "ul";
+          return wrap("list", `<${tag} class="wp-block-list">${b.items.map((x) => wrap("list-item", `<li>${inlineHtml(x)}</li>`)).join("\n\n")}</${tag}>`, b.ordered ? { ordered: true } : undefined);
+        }
+        case "table": {
+          const row = (cs: Inline[][], tag: string) => `<tr>${cs.map((c) => `<${tag}>${inlineHtml(c)}</${tag}>`).join("")}</tr>`;
+          return wrap("table", `<figure class="wp-block-table"><table class="has-fixed-layout"><thead>${row(b.head, "th")}</thead><tbody>${b.rows.map((r) => row(r, "td")).join("")}</tbody></table></figure>`);
+        }
+        case "quote":
+          return wrap("quote", `<blockquote class="wp-block-quote">${paragraph(b.lines)}</blockquote>`);
+        case "hr":
+          return wrap("separator", '<hr class="wp-block-separator has-alpha-channel-opacity"/>');
+        default:
+          return paragraph(b.lines);
+      }
+    })
+    .join("\n\n");
+}
+
+export const imageBlock = (id: number, url: string, alt: string) =>
+  `<!-- wp:image ${JSON.stringify({ id, sizeSlug: "full", linkDestination: "none" })} -->\n<figure class="wp-block-image size-full"><img src="${escapeHtml(url)}" alt="${escapeHtml(alt)}" class="wp-image-${id}"/></figure>\n<!-- /wp:image -->`;

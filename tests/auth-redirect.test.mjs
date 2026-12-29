@@ -67,7 +67,8 @@ test("powrót na /login z błędem: zachowany cel, obcy cel odrzucony", () => {
 test("komunikaty po polsku dla błędów logowania", () => {
   assert.match(loginErrorMessage("google"), /Nie udało się zalogować przez Google/);
   assert.match(loginErrorMessage("google-anulowane"), /anulowane/);
-  assert.match(loginErrorMessage("link"), /Link potwierdzający/);
+  assert.match(loginErrorMessage("google-brak-konta"), /Poproś administratora/);
+  assert.match(loginErrorMessage("link"), /Link z e-maila/);
   assert.equal(loginErrorMessage("<script>"), "");
   assert.equal(loginErrorMessage(["google"]), "");
 });
@@ -102,6 +103,7 @@ const q = (s) => new URLSearchParams(s);
 test("błąd logowania od Supabase/Google rozpoznany po parametrach", () => {
   assert.equal(oauthErrorReason(q("error=invalid_request&error_code=bad_oauth_state&error_description=OAuth+state+has+expired")), "google-wygaslo");
   assert.equal(oauthErrorReason(q("error=access_denied&error_code=access_denied&error_description=x")), "google-anulowane");
+  assert.equal(oauthErrorReason(q("error=access_denied&error_code=signup_disabled&error_description=x")), "google-brak-konta");
   assert.equal(oauthErrorReason(q("error=access_denied&error_description=The+user+denied+access")), "google-anulowane");
   assert.equal(oauthErrorReason(q("error=server_error&error_description=x")), "google");
   assert.equal(oauthErrorReason(q("error=x")), null, "sam ?error= bez kodu i opisu to nie błąd logowania");

@@ -4,7 +4,7 @@ import { useState } from "react";
 import AppHeader from "./AppHeader";
 import ContentPlan from "./ContentPlan";
 import DraftPreview from "./DraftPreview";
-import { productPhotos } from "@/lib/contentPlanCore";
+import { monthKey, productPhotos, type Channel, type NewPost } from "@/lib/contentPlanCore";
 import type { PlannerPlan, ProductCard } from "@/lib/planner";
 import type { PlannedPost, PlannedWeek } from "@/lib/plannerCore";
 
@@ -62,7 +62,7 @@ export default function SocialPlanner() {
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
   const [weekLoading, setWeekLoading] = useState<Record<number, boolean>>({});
   // Zdjęcia z „Materiały” do podglądu szkiców. Bez dostępu do folderu lista jest pusta.
-  const [photos, setPhotos] = useState<{ month: string; folders: Record<string, string[]> } | null>(null);
+  const [photos, setPhotos] = useState<{ month: string; months: string[]; folders: Record<string, string[]> } | null>(null);
   const [weekError, setWeekError] = useState<Record<number, string>>({});
 
   async function post(body: unknown) {
@@ -129,9 +129,34 @@ export default function SocialPlanner() {
     try {
       const res = await fetch("/api/planer/folder");
       const reply = res.ok ? await res.json() : null;
-      if (reply?.ok) setPhotos({ month: reply.month, folders: reply.folders });
+      if (reply?.ok) setPhotos({ month: reply.month, months: reply.months, folders: reply.folders });
     } catch {
       // Szkic działa też bez zdjęcia.
+    }
+  }
+
+  // Każdy dopisany szkic wczytuje listę postów od nowa.
+  const [added, setAdded] = useState(0);
+
+  /** Szkic z katalogu → post w planie miesiąca, niezatwierdzony. Dalej poprawia się go jak każdy inny. */
+  async function addToPlan(data: string, tytul: string, kanal: Channel, konto: string, tekst: string, zdjecie?: string): Promise<string> {
+    const miesiac = photos?.months.find((m) => monthKey(m) === data.slice(0, 7));
+    if (!miesiac) return "Tego miesiąca nie ma jeszcze w planie.";
+    const post: NewPost = { id: `nowa-${Date.now().toString(36)}`, data, godzina: "18:00", kanal, konto, format: kanal === "tiktok" ? "rolka" : "post", tytul: tytul.slice(0, 200) };
+    const send = async (method: string, body: object) => {
+      const res = await fetch("/api/planer/folder", { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify({ miesiac, ...body }) });
+      if (res.status === 401) throw new Error("Sesja wygasła. Zaloguj się ponownie.");
+      const reply = await res.json();
+      if (!reply.ok) throw new Error(reply.message || "Nie udało się dodać posta.");
+    };
+    try {
+      await send("POST", { post });
+      const sceny = zdjecie ? [{ plik: zdjecie, sekundy: 3, duzy: "", maly: "", cale: false }] : [];
+      await send("PATCH", { zmiany: [{ id: post.id, zatwierdzony: false, tekst, rolka: { napisy: "dol", sceny } }] });
+      setAdded((n) => n + 1);
+      return `Dodano do planu: ${miesiac.slice(3)}.`;
+    } catch (err) {
+      return err instanceof Error && err.message ? err.message : "Nie udało się dodać posta.";
     }
   }
 
@@ -167,7 +192,7 @@ export default function SocialPlanner() {
   return (
     <main className="page page-wide">
       <AppHeader />
-      <ContentPlan />
+      <ContentPlan odswiez={added} />
       <h2>Nowe szkice z katalogu</h2>
       <p style={{ color: "var(--muted)", marginTop: 0 }}>
         3 posty w tygodniu (pon., śr., pt.) z produktem dnia z katalogu Azzura Group. Najpierw plan, potem szkice –
@@ -294,6 +319,7 @@ export default function SocialPlanner() {
                             nazwa={product?.nazwa ?? "wpis"}
                             photos={product ? photosOf(product.slug) : []}
                             start={Number(p.data.slice(8))}
+                            onAdd={photos ? (kanal, konto, tekst, zdjecie) => addToPlan(p.data, product?.nazwa ?? "Nowy post", kanal, konto, tekst, zdjecie) : undefined}
                           />
                           {draft.uwagi.map((u) => (
                             <p key={u} className="warning" style={{ margin: 0 }}>

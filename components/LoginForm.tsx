@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { AUTH_MESSAGES, MIN_PASSWORD, authErrorMessage, signUpOutcome, validateCredentials, type AuthMode } from "@/lib/authMessages";
+import { AUTH_MESSAGES, MIN_PASSWORD, authErrorMessage, resetUrl, signUpOutcome, validateCredentials, type AuthMode } from "@/lib/authMessages";
 import { safeNextPath } from "@/lib/authRedirect";
 
 const TABS: { mode: AuthMode; label: string }[] = [
@@ -100,6 +100,26 @@ export default function LoginForm({
     }
   }
 
+  /** Link do nowego hasła. Odpowiedź jest taka sama, gdy konta nie ma – nie zdradzamy, kto je ma. */
+  async function forgot() {
+    if (locked) return;
+    setError("");
+    setInfo("");
+    // Pole hasła nie jest tu potrzebne, sprawdzamy sam adres.
+    const invalid = validateCredentials(email, "-", "login");
+    if (invalid) return setError(invalid);
+    setBusy(true);
+    try {
+      const { error: err } = await createClient().auth.resetPasswordForEmail(email.trim(), { redirectTo: resetUrl(window.location.origin) });
+      if (err) setError(authErrorMessage(err));
+      else setInfo(AUTH_MESSAGES.resetSent);
+    } catch {
+      setError(AUTH_MESSAGES.network);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <div className="card login-card">
       <div className="auth-tabs" role="tablist" aria-label="Logowanie">
@@ -152,6 +172,11 @@ export default function LoginForm({
           <button type="submit" disabled={locked} aria-busy={busy}>
             {busy ? "Chwileczkę…" : mode === "login" ? "Zaloguj się" : "Załóż konto"}
           </button>
+          {mode === "login" && (
+            <button type="button" className="link-button" onClick={forgot} disabled={locked}>
+              Nie pamiętam hasła
+            </button>
+          )}
           {error && (
             <div role="alert" className="error">
               {error}

@@ -61,6 +61,8 @@ Uzupełnij `.env.local`. Ten plik jest w `.gitignore` i nie trafia do repozytori
 | `RATE_LIMIT_PER_HOUR` | wywołania na godzinę na osobę, domyślnie 50 | nie |
 | `CRON_SECRET`, `WEBHOOK_SECRET` | własne długie losowe teksty | tylko dla automatów |
 | `OPENROUTER_BRIEFING_MODEL`, `APP_URL`, `NEXT_PUBLIC_SITE_URL` | opis w `.env.example` | nie |
+| `WORDPRESS_USER`, `WORDPRESS_APP_PASSWORD` | jedno konto w WordPressie (rola Redaktor) i jego hasło aplikacji | tylko do przycisku „Wrzuć na stronę” |
+| `WORDPRESS_AUTHOR_EMIL` (tak samo `_TOMEK`, `_WALENTYNA`, `_DAGMARA`) | numer osoby w WordPressie, którą podpisujemy wpis | tylko do przycisku „Wrzuć na stronę” |
 
 Jedna odpowiedź w czacie zużywa średnio około 16 000 tokenów, bo liczą się wszystkie kroki z narzędziami. Do testów ustaw np. `DAILY_TOKEN_LIMIT=150000`, inaczej limit skończy się po pierwszym pytaniu.
 
@@ -74,7 +76,7 @@ Otwórz http://localhost:3000, załóż konto i zaloguj się.
 
 ### 5. Baza wiedzy
 
-Otwórz „Baza wiedzy” i dodaj dokument: wklej tekst albo wczytaj plik .txt lub .md. Potem zapytaj o niego w czacie. Każda osoba ma własne dokumenty, których nikt inny nie widzi. Administrator (`ADMIN_EMAILS`) może też dodać dokument dla wszystkich.
+Otwórz „Baza wiedzy” i dodaj dokument: wklej tekst albo wczytaj plik (PDF, Word, Excel, PowerPoint, CSV, tekst). Plik czyta przeglądarka, na serwer idzie sam tekst, który możesz przed zapisem poprawić. Potem zapytaj o niego w czacie. Każda osoba ma własne dokumenty, których nikt inny nie widzi. Administrator (`ADMIN_EMAILS`) może też dodać dokument dla wszystkich.
 
 ## Sprawdzenie
 
@@ -105,7 +107,7 @@ Testy nie łączą się z siecią i nie potrzebują kluczy.
 
 ## Znane ograniczenia
 
-- Do bazy wiedzy można dodać tekst albo plik .txt i .md. PDF i Word trzeba wkleić jako tekst.
+- Do bazy wiedzy można wczytać PDF, Word, Excel, PowerPoint, CSV i tekst. Skan (zdjęcie strony) i stare pliki .doc, .xls, .ppt nie zadziałają.
 - Kilka zapytań wysłanych w tej samej chwili może minimalnie przekroczyć limit godzinowy.
 - Lista zakazanych zwrotów nie wyłapie każdej próby manipulacji, dlatego jest tylko jedną z kilku warstw.
 - Odpowiedź pojawia się w całości, a nie słowo po słowie, bo najpierw przechodzi kontrolę.

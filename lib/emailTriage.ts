@@ -1,4 +1,6 @@
 import "server-only";
+import { mentionsOmittedBrand, OMITTED_ANSWER } from "./omittedBrands";
+import { collectStrings } from "./outputGuardCore";
 import type { UsageRecorder } from "./rateLimitCore";
 import { APICallError, NoObjectGeneratedError, NoOutputGeneratedError, Output, generateText } from "ai";
 import { createOpenRouter } from "@openrouter/ai-sdk-provider";
@@ -120,6 +122,7 @@ async function attemptOne(
     }
     // Druga, niezależna kontrola: pola, liczba zdań, podpis i brak obietnic. Nic nie jest poprawiane.
     const checked = validateTriage(result.output, email, fragments);
+    if (mentionsOmittedBrand(collectStrings(result.output).join("\n"))) return { ok: false, retry: true, issues: ["nie wymieniaj w wyniku nazw konkurencyjnych marek"], message: OMITTED_ANSWER };
     if (!checked.ok) return { ok: false, retry: true, issues: checked.issues, message: validationFailureMessage(checked.issues), detail: tokens(result.finishReason, result.usage) };
     return { ok: true, result: checked.result, sources: checked.sources };
   } catch (error) {

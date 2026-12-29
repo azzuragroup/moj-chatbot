@@ -133,3 +133,96 @@ export function wykres(n: number): number[] {
   o.push([[-1.05, 0.8, 0.2], [1.1, 0.8, 0.2]], [[-1.05, 0.8, -0.2], [1.1, 0.8, -0.2]]);
   return naOdcinkach(o, n);
 }
+
+// ---------- Kształty przy tytułach stron w aplikacji ----------
+
+const kolo = (r: number, z: number, cx = 0, cy = 0): Odcinek[] => lamana(Array.from({ length: 48 }, (_, i): P => [cx + Math.cos((i / 48) * 2 * Math.PI) * r, cy + Math.sin((i / 48) * 2 * Math.PI) * r, z]), true);
+
+/** Zegar: historia rozmów. */
+export function zegar(n: number): number[] {
+  const o: Odcinek[] = [];
+  for (const z of [-0.1, 0, 0.1]) o.push(...kolo(0.86, z));
+  o.push(...kolo(0.76, 0.1));
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * 2 * Math.PI;
+    o.push([[Math.cos(a) * 0.62, Math.sin(a) * 0.62, 0.1], [Math.cos(a) * 0.7, Math.sin(a) * 0.7, 0.1]]);
+  }
+  for (const d of [-0.02, 0.02]) o.push([[d, 0, 0.12], [d, -0.52, 0.12]], [[0, d, 0.12], [0.36, 0.2 + d, 0.12]]);
+  return naOdcinkach(o, n);
+}
+
+/** Otwarta książka: baza wiedzy. */
+export function ksiazka(n: number): number[] {
+  const o: Odcinek[] = [];
+  for (const s of [-1, 1])
+    for (const g of [0, 0.05, 0.1]) {
+      const luk = (y: number): P[] => Array.from({ length: 13 }, (_, i) => [s * (i / 12) * 0.95, y - Math.sin((i / 12) * Math.PI) * 0.16 + g, 0]);
+      o.push(...lamana(luk(-0.5)), ...lamana(luk(0.62)), [[s * 0.95, -0.5 + g, 0], [s * 0.95, 0.62 + g, 0]]);
+      if (g === 0) for (const y of [-0.24, -0.04, 0.16, 0.36]) o.push(...lamana(luk(y).slice(2, 11)));
+    }
+  o.push([[0, -0.5, 0], [0, 0.72, 0]], [[0, -0.5, 0.02], [0, 0.72, 0.02]]);
+  return naOdcinkach(o, n);
+}
+
+/** Kartka z tekstem i zdjęciem: artykuły. */
+export function kartka(n: number): number[] {
+  const o: Odcinek[] = [];
+  for (const z of [-0.1, 0, 0.1]) o.push(...lamana([[-0.62, -0.92, z], [0.34, -0.92, z], [0.62, -0.64, z], [0.62, 0.92, z], [-0.62, 0.92, z]], true));
+  o.push(...lamana([[0.34, -0.92, 0.1], [0.34, -0.64, 0.1], [0.62, -0.64, 0.1]]));
+  o.push(...lamana(ramka(0.44, 0.24, 0.04, 0.12, 0, -0.22), true), ...lamana([[-0.4, -0.02, 0.12], [-0.12, -0.3, 0.12], [0.08, -0.1, 0.12], [0.22, -0.22, 0.12], [0.4, -0.02, 0.12]]));
+  for (const [y, w] of [[-0.66, 0.6], [0.22, 0.88], [0.38, 0.88], [0.54, 0.88], [0.7, 0.5]]) for (const d of [0, 0.02]) o.push([[-0.44, y + d, 0.12], [-0.44 + w, y + d, 0.12]]);
+  return naOdcinkach(o, n);
+}
+
+/** Globus: podróże. */
+export function globus(n: number): number[] {
+  const o: Odcinek[] = [];
+  const pkt = (a: number, b: number): P => [Math.cos(a) * Math.cos(b) * 0.88, Math.sin(b) * 0.88, Math.sin(a) * Math.cos(b) * 0.88];
+  const krok = Array.from({ length: 33 }, (_, i) => i / 32);
+  for (let i = 0; i < 12; i++) o.push(...lamana(krok.map((t) => pkt((i / 12) * 2 * Math.PI, (t - 0.5) * Math.PI))));
+  for (const b of [-0.9, -0.45, 0, 0.45, 0.9]) o.push(...lamana(krok.map((t) => pkt(t * 2 * Math.PI, b))));
+  return naOdcinkach(o, n);
+}
+
+/** Tarcza strzelnicza ze strzałą: misje agenta. */
+export function cel(n: number): number[] {
+  const o: Odcinek[] = [];
+  for (const r of [0.2, 0.24, 0.52, 0.56, 0.84, 0.88]) o.push(...kolo(r, 0));
+  for (const d of [-0.02, 0, 0.02]) o.push([[d, d, 0.02], [0.86 + d, -0.86 + d, 0.5]]);
+  o.push(...lamana([[0.72, -0.72, 0.42], [0.74, -0.98, 0.5], [0.94, -1.06, 0.6]]), ...lamana([[0.72, -0.72, 0.42], [0.98, -0.74, 0.5], [1.06, -0.94, 0.6]]));
+  return naOdcinkach(o, n).map((v) => v * 0.86);
+}
+
+/** Dwie karty obok siebie: porównanie. */
+export function karty(n: number): number[] {
+  const o: Odcinek[] = [];
+  for (const [x, z0] of [[-0.52, -0.12], [0.52, 0.12]]) {
+    for (const z of [z0 - 0.05, z0, z0 + 0.05]) o.push(...lamana(ramka(0.42, 0.78, 0.1, z, x), true));
+    for (const [y, w] of [[-0.5, 0.36], [-0.22, 0.58], [-0.04, 0.58], [0.14, 0.58], [0.32, x < 0 ? 0.24 : 0.5], [0.5, x < 0 ? 0 : 0.58]]) if (w) for (const d of [0, 0.02]) o.push([[x - 0.29, y + d, z0 + 0.06], [x - 0.29 + w, y + d, z0 + 0.06]]);
+  }
+  return naOdcinkach(o, n);
+}
+
+/** Osoba: profil. */
+export function osoba(n: number): number[] {
+  const o: Odcinek[] = [];
+  for (const z of [-0.1, -0.03, 0.03, 0.1]) {
+    o.push(...kolo(0.34, z, 0, -0.46));
+    const barki = Array.from({ length: 25 }, (_, i): P => [-Math.cos((i / 24) * Math.PI) * 0.8, 0.82 - Math.sin((i / 24) * Math.PI) * 0.78, z]);
+    o.push(...lamana(barki, true));
+  }
+  return naOdcinkach(o, n);
+}
+
+/** Tarcza ze znakiem zgody: panel i bezpieczeństwo. */
+export function tarcza(n: number): number[] {
+  const o: Odcinek[] = [];
+  const bok = (s: number): P[] => Array.from({ length: 15 }, (_, i) => [s * 0.72 * Math.sqrt(Math.max(0, 1 - (i / 14) ** 2.2)), -0.2 + (i / 14) * 1.12, 0]);
+  for (const z of [-0.12, 0, 0.12])
+    for (const k of [1, 0.88]) {
+      const p: P[] = [[0, -0.92, 0], [0.72, -0.66, 0], ...bok(1), ...bok(-1).reverse(), [-0.72, -0.66, 0]];
+      o.push(...lamana(p.map(([x, y]): P => [x * k, y * k, z]), true));
+    }
+  for (const d of [-0.04, 0, 0.04]) o.push(...lamana([[-0.32, 0.02 + d, 0.14], [-0.08, 0.26 + d, 0.14], [0.36, -0.28 + d, 0.14]]));
+  return naOdcinkach(o, n);
+}

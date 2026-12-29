@@ -1,3 +1,4 @@
+import { mentionsOmittedBrand, OMITTED_ANSWER } from "./omittedBrands";
 import { ANALYSIS_INSTRUCTIONS, INSTRUCTIONS } from "./prompt";
 import {
   answerText,
@@ -100,6 +101,8 @@ export function holdAndCheck<P extends { type: string }>(
         console.warn("[filtr wyjścia] odpowiedź zablokowana: znacznik albo fragment instrukcji");
         replacement = BLOCKED_ANSWER;
         await onBlocked?.("czat: znacznik albo fragment instrukcji agenta");
+      } else if (mentionsOmittedBrand(visibleText(parts))) {
+        replacement = OMITTED_ANSWER;
       } else if (await promisesWithoutKnowledge(answerText(parts), knowledge)) {
         replacement = OFFER_BLOCKED_ANSWER;
         await onBlocked?.("czat: obietnica rabatu lub darmowej dostawy spoza bazy wiedzy");

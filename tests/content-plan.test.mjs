@@ -252,3 +252,17 @@ test("wspólne materiały: podfoldery produktów i zdjęcie do szkicu", () => {
   assert.deepEqual(productPhotos(folders, "dragonwood"), ["teak.png"]);
   assert.deepEqual(productPhotos(folders, "handymate"), []);
 });
+
+test("zmiana terminu i profilu: tylko w tym samym miesiącu", async () => {
+  const c = await import("../lib/contentPlanCore.ts");
+  const post = { id: "a1", data: "2027-01-05", godzina: "18:00", kanal: "instagram", konto: "azzuragroup", tytul: "T", tekst: "Opis" };
+  const text = JSON.stringify({ nazwa: "Styczeń", posty: [post] });
+  const change = { id: "a1", zatwierdzony: false, data: "2027-01-20", godzina: "09:30", kanal: "facebook", konto: "Azzura Group" };
+  const ok = c.mergeApprovals(text, [change], "01 Styczeń 2027");
+  assert.ok(ok.ok);
+  const [p] = JSON.parse(ok.text).posty;
+  assert.deepEqual([p.data, p.godzina, p.kanal, p.konto, p.tekst], ["2027-01-20", "09:30", "facebook", "Azzura Group", "Opis"]);
+  assert.equal(c.mergeApprovals(text, [{ ...change, data: "2027-02-01" }], "01 Styczeń 2027").ok, false);
+  assert.equal(c.changesSchema.safeParse({ miesiac: "01 Styczeń 2027", zmiany: [{ ...change, data: "2027-02-30" }] }).success, false);
+  assert.equal(c.changesSchema.safeParse({ miesiac: "01 Styczeń 2027", zmiany: [{ ...change, kanal: "inny" }] }).success, false);
+});

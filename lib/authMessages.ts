@@ -19,6 +19,13 @@ export const AUTH_MESSAGES = {
   weakPassword: `Hasło jest za słabe. Użyj co najmniej ${MIN_PASSWORD} znaków, najlepiej liter i cyfr.`,
   notConfirmed: "Najpierw potwierdź adres e-mail – kliknij link z wiadomości, którą wysłaliśmy.",
   tooMany: "Za dużo prób. Odczekaj kilka minut i spróbuj ponownie.",
+  emptyCurrent: "Wpisz obecne hasło.",
+  wrongCurrent: "Obecne hasło jest nieprawidłowe.",
+  notSame: "Oba nowe hasła muszą być takie same.",
+  samePassword: "Nowe hasło musi być inne niż obecne.",
+  needsLink: "Ze względów bezpieczeństwa zmień hasło przez link z e-maila: kliknij „Nie pamiętam obecnego hasła”.",
+  sessionGone: "Sesja wygasła. Zaloguj się ponownie albo poproś o nowy link.",
+  resetSent: "Jeśli to konto istnieje, za chwilę przyjdzie e-mail z linkiem do ustawienia hasła. Otwórz go w tej samej przeglądarce. Sprawdź też spam.",
   signupDisabled: "Zakładanie nowych kont jest wyłączone. Poproś administratora o dostęp.",
   network: "Nie udało się połączyć z serwerem. Sprawdź internet i spróbuj ponownie.",
   unknown: "Coś poszło nie tak. Spróbuj ponownie za chwilę.",
@@ -32,6 +39,24 @@ export function validateCredentials(email: string, password: string, mode: AuthM
   if (!password) return AUTH_MESSAGES.emptyPassword;
   if (mode === "signup" && password.length < MIN_PASSWORD) return AUTH_MESSAGES.shortPassword;
   return null;
+}
+
+/** Nowe hasło wpisane dwa razy: błąd albo null. */
+export function validateNewPassword(password: string, repeat: string): string | null {
+  if (!password) return AUTH_MESSAGES.emptyPassword;
+  if (password.length < MIN_PASSWORD) return AUTH_MESSAGES.shortPassword;
+  return password === repeat ? null : AUTH_MESSAGES.notSame;
+}
+
+/** Adres z linku w e-mailu: potwierdzenie, a potem formularz nowego hasła w Profilu. */
+export const resetUrl = (origin: string) => `${origin}/auth/confirm?next=${encodeURIComponent("/profile?haslo=nowe")}`;
+
+/** Czy sesja powstała przed chwilą z linku w e-mailu (pole `amr` ze zweryfikowanego tokenu). */
+export function openedFromEmail(amr: unknown, now = Date.now()): boolean {
+  return (
+    Array.isArray(amr) &&
+    amr.some((m) => ["recovery", "otp", "magiclink"].includes(m?.method) && typeof m.timestamp === "number" && now / 1000 - m.timestamp < 3600)
+  );
 }
 
 /** Błąd Supabase Auth (kod albo angielski komunikat) → zdanie po polsku. */
@@ -49,6 +74,14 @@ export function authErrorMessage(error: { code?: unknown; message?: unknown; sta
       return AUTH_MESSAGES.accountExists;
     case "weak_password":
       return AUTH_MESSAGES.weakPassword;
+    case "same_password":
+      return AUTH_MESSAGES.samePassword;
+    case "reauthentication_needed":
+    case "reauthentication_not_valid":
+      return AUTH_MESSAGES.needsLink;
+    case "session_not_found":
+    case "session_expired":
+      return AUTH_MESSAGES.sessionGone;
     case "email_not_confirmed":
       return AUTH_MESSAGES.notConfirmed;
     case "over_request_rate_limit":
@@ -93,9 +126,11 @@ export function signUpOutcome(data: SignUpData): "signed-in" | "confirm" | "exis
 export function loginErrorMessage(reason: unknown): string {
   switch (reason) {
     case "link":
-      return "Link potwierdzający jest nieprawidłowy albo wygasł. Zaloguj się albo załóż konto jeszcze raz.";
+      return "Link z e-maila jest nieprawidłowy albo wygasł. Zaloguj się albo poproś o nowy link w tej samej przeglądarce.";
     case "google":
       return "Nie udało się zalogować przez Google. Spróbuj ponownie albo zaloguj się e-mailem.";
+    case "google-brak-konta":
+      return AUTH_MESSAGES.signupDisabled;
     case "google-anulowane":
       return "Logowanie przez Google zostało anulowane. Możesz spróbować jeszcze raz albo zalogować się e-mailem.";
     case "google-wygaslo":

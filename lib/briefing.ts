@@ -1,6 +1,7 @@
 // Tylko serwer: import tego pliku w komponencie klienckim przerwie build.
 import "server-only";
 import { APICallError, generateText } from "ai";
+import { mentionsOmittedBrand } from "./omittedBrands";
 import { getCurrency } from "./currency";
 import { describeModelError } from "./images";
 import { getBriefingModel } from "./model";
@@ -83,7 +84,9 @@ async function collectSources(now: Date, outages: SourceOutage[]): Promise<Brief
           BRIEFING_NEWS_EXCLUDED_WORDS,
         ),
   ]);
-  return { data: now.toISOString(), pogoda, waluty, prasowka };
+  // Wiadomości o pominiętej marce nie trafiają ani do modelu, ani do briefingu.
+  const news = "wiadomosci" in prasowka ? { ...prasowka, wiadomosci: prasowka.wiadomosci.filter((n) => !mentionsOmittedBrand(`${n.tytul} ${n.link}`)) } : prasowka;
+  return { data: now.toISOString(), pogoda, waluty, prasowka: news };
 }
 
 /** Podsumowanie modelu (4–5 zdań). Przy złym kształcie odpowiedzi jedna poprawka. */
@@ -105,7 +108,7 @@ async function writeSummary(sources: BriefingSources): Promise<{ ok: true; text:
         maxRetries: 1,
         timeout: { totalMs: ATTEMPT_TIMEOUT_MS },
       });
-      const checked = checkSummary(result.text);
+      const checked = mentionsOmittedBrand(result.text) ? { ok: false as const, problem: "nazwa konkurencyjnej marki" } : checkSummary(result.text);
       // Diagnostyka: tylko liczby i opis problemu, bez treści.
       console.info("[briefing]", { proba: attempt, koniec: result.finishReason, problem: checked.ok ? null : checked.problem });
       if (checked.ok && result.finishReason === "stop") return checked;

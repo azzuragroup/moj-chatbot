@@ -19,6 +19,7 @@ export const PRICE_CURRENCY = "USD";
 export const MODEL_PRICES: Record<string, { input: number; output: number }> = {
   "google/gemini-3.8-flash": { input: 0.825, output: 4.125 },
   "google/gemini-3.1-flash-image-preview": { input: 0.5, output: 3 },
+  "google/gemini-3.1-flash-image": { input: 0.5, output: 3 },
   "openai/text-embedding-3-small": { input: 0.02, output: 0 },
 };
 

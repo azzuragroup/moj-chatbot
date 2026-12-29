@@ -58,6 +58,31 @@ function renderBlock(block: Block, i: number) {
       );
     case "quote":
       return <blockquote key={i}>{renderLines(block.lines)}</blockquote>;
+    case "table":
+      return (
+        <div key={i} className="md-table">
+          <table>
+            <thead>
+              <tr>
+                {block.head.map((c, j) => (
+                  <th key={j} scope="col">
+                    {renderInline(c)}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {block.rows.map((r, j) => (
+                <tr key={j}>
+                  {r.map((c, k) => (
+                    <td key={k}>{renderInline(c)}</td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      );
     case "hr":
       return <hr key={i} />;
     default:

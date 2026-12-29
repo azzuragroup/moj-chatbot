@@ -13,6 +13,7 @@ export type NavIcon =
   | "briefings"
   | "travel"
   | "planner"
+  | "articles"
   | "profile"
   | "security"
   | "panel";
@@ -59,6 +60,7 @@ export const NAV_GROUPS: NavGroup[] = [
     items: [
       { href: "/dashboard", label: "Asystent podróży", icon: "travel", title: "Asystent podróży", description: "Pogoda, waluta, święta i czas na miejscu przed wyjazdem służbowym." },
       { href: "/planer", label: "Planer social media", icon: "planner", title: "Planer social media", description: "Plan i szkice na Instagram, LinkedIn i TikTok z produktami Azzura Group." },
+      { href: "/artykuly", label: "Artykuły SEO", icon: "articles", title: "Artykuły SEO", description: "Co miesiąc 10 propozycji tematów. Zatwierdzasz 4, a asystent pisze artykuły ze zdjęciami i schematami. Sprawdzony tekst jednym kliknięciem wrzucasz na stronę." },
     ],
   },
   {

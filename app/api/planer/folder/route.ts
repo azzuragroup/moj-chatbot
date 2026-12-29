@@ -10,7 +10,7 @@ const store = () => (folder.planFolderEnabled() ? folder : cloud);
 
 /**
  * Plan miesiąca z folderu Azzura-Studio (na komputerze) albo z Supabase (w internecie).
- * GET: posty, lista miesięcy i nowe materiały. PATCH: tekst i zatwierdzenie postów.
+ * GET: posty, lista miesięcy i nowe materiały. PATCH: treść, termin, profil i zatwierdzenie postów.
  * POST: nowa rolka. DELETE: usunięcie rolki dodanej w Planerze (pliki zostają).
  * Bez modelu. Niczego nie publikuje.
  */

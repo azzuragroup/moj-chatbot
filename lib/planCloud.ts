@@ -77,13 +77,25 @@ export async function mediaLink(month: string, name: string, pobierz: boolean) {
   return hits.find((h) => h.data)?.data?.signedUrl ?? null;
 }
 
-/** Jednorazowy adres do wgrania pliku prosto do zasobnika (funkcje w internecie nie przyjmują dużych plików). */
-export async function uploadTicket(month: string, kind: "material" | "rolka" | "grafika", name: string, size: number) {
+/** Kopia materiału z wcześniejszego miesiąca, wewnątrz zasobnika. Oryginał zostaje. */
+export async function copyFromMonth(month: string, from: string, name: string) {
+  const db = getSupabase();
+  if (!db || !isMonthFolder(month) || !isMonthFolder(from)) return { ok: false as const, message: "Nie ma takiego miesiąca." };
+  const [old, now] = await Promise.all([listCloudFiles(from), listCloudFiles(month)]);
+  const hit = old.find((f) => f.folder === "materialy" && sameFile(f.name, name));
+  if (!hit) return { ok: false as const, message: "Nie ma już tego pliku." };
+  const target = freeName(hit.name, now.map((f) => f.name));
+  const { error } = await db.storage.from(BUCKET).copy(hit.key, cloudKey(month, "materialy", target));
+  return error ? { ok: false as const, message: "Nie udało się skopiować pliku. Spróbuj ponownie." } : { ok: true as const, name: target };
+}
+
+/** Jednorazowy adres do wgrania gotowej rolki, planszy albo własnego pliku prosto do zasobnika (funkcje w internecie nie przyjmują dużych plików). */
+export async function uploadTicket(month: string, name: string, size: number) {
   const db = getSupabase();
   if (!db || !isMonthFolder(month)) return { ok: false as const, message: "Nie ma takiego miesiąca." };
   if (size > MAX_CLOUD_FILE) return { ok: false as const, message: "Plik jest za duży. Online najwyżej 50 MB." };
   const target = freeName(name, (await listCloudFiles(month)).map((f) => f.name));
-  const { data, error } = await db.storage.from(BUCKET).createSignedUploadUrl(cloudKey(month, kind === "material" ? "materialy" : "gotowe", target));
+  const { data, error } = await db.storage.from(BUCKET).createSignedUploadUrl(cloudKey(month, "gotowe", target));
   if (error) return { ok: false as const, message: "Nie udało się przygotować miejsca na plik. Spróbuj ponownie." };
   return { ok: true as const, name: target, url: data.signedUrl };
 }
@@ -115,7 +127,7 @@ async function savePlan(month: string, edit: (text: string) => { ok: true; text:
   return { ok: false as const, message: "Ktoś zapisuje plan w tej samej chwili. Spróbuj ponownie." };
 }
 
-export const saveChanges = (month: string, changes: PostChange[]) => savePlan(month, (text) => mergeApprovals(text, changes));
+export const saveChanges = (month: string, changes: PostChange[]) => savePlan(month, (text) => mergeApprovals(text, changes, month));
 export const createPost = async (month: string, post: NewPost) =>
   post.data.startsWith(monthKey(month.normalize("NFC"))) ? savePlan(month, (text) => addPost(text, post)) : { ok: false as const, message: "Wybierz dzień z tego miesiąca." };
 export const deletePost = (month: string, id: string) => savePlan(month, (text) => removePost(text, id));

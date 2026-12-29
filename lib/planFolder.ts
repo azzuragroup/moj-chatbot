@@ -1,7 +1,7 @@
 // Tylko serwer: import tego pliku w komponencie klienckim przerwie build.
 import "server-only";
 import { execFile } from "node:child_process";
-import { link, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import { link, readdir, readFile, realpath, rename, rm, stat, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
@@ -18,6 +18,17 @@ type DiskFile = { name: string; webkitRelativePath: string; lastModified: number
 
 /** Wspólne foldery na wszystkie miesiące. Plan ma jeden plik na miesiąc, np. „Plan/01 Styczeń 2027.json”. */
 const SHARED = ["Materiały", "Gotowe grafiki i filmy"] as const;
+
+/**
+ * Zakaz bez wyjątków: przed każdym odczytem i zapisem sprawdzamy prawdziwe położenie pliku na dysku.
+ * Wszystko poza trzema podfolderami Azzura-Studio (także przez dowiązanie albo „..”) kończy się błędem.
+ */
+export async function onlyStudio(full: string) {
+  const [base, real] = await Promise.all([realpath(root()), realpath(/*turbopackIgnore: true*/ full)]);
+  const top = path.relative(base, real).split(path.sep)[0];
+  if (![...SHARED, "Plan"].some((name) => fileKey(name) === fileKey(top))) throw new Error("Plik spoza folderu Azzura-Studio.");
+  return real;
+}
 
 /** Prawdziwy podfolder Azzura-Studio, bez dowiązań (nazwy z macOS mogą mieć inaczej zapisane polskie litery). */
 async function subfolder(name: string) {
@@ -66,7 +77,7 @@ export async function planMonths() {
   return (await planFiles()).map((f) => f.name.normalize("NFC").replace(/\.json$/i, "")).sort((a, b) => monthKey(a).localeCompare(monthKey(b)));
 }
 
-const readPlan = async (file: DiskFile) => (file.size > MAX_PLAN_BYTES ? { ok: false as const, message: "Plik planu jest za duży." } : parseContentPlan(await readFile(file.full, "utf8")));
+const readPlan = async (file: DiskFile) => (file.size > MAX_PLAN_BYTES ? { ok: false as const, message: "Plik planu jest za duży." } : parseContentPlan(await readFile(await onlyStudio(file.full), "utf8")));
 
 export async function loadMonth(wanted: string | null) {
   const months = await planMonths();
@@ -89,14 +100,28 @@ export async function findMedia(month: string, name: string) {
   if (!type) return null;
   const files = (await filesOf(month)) ?? [];
   const hit = files.find((f) => fileKey(f.name) === fileKey(name));
-  return hit ? { full: hit.full, type, size: (await stat(hit.full)).size } : null;
+  return hit ? { full: await onlyStudio(hit.full), type, size: (await stat(hit.full)).size } : null;
+}
+
+/** Zdjęcia z „Materiały” (do artykułów): z całości albo z jednego podfolderu, np. „Materiały/Fibrex/plik.jpg”. */
+export async function photosIn(folder?: string) {
+  const dir = await subfolder("Materiały");
+  const files = dir ? await walk(dir, "Materiały") : [];
+  const wanted = folder === undefined ? null : fileKey(folder);
+  return files.filter((f) => (wanted === null || fileKey(f.webkitRelativePath.split("/")[1] ?? "") === wanted) && MEDIA_TYPES[path.extname(f.name).toLowerCase()]?.startsWith("image/"));
+}
+
+/** Zdjęcie do wpisu na blogu: najwyżej 1600 px, bez danych o miejscu i aparacie (sharp ich nie przepisuje). */
+export async function photoForWeb(full: string) {
+  const { default: sharp } = await import("sharp");
+  return sharp(await onlyStudio(full)).rotate().resize(1600, 1600, { fit: "inside", withoutEnlargement: true }).webp({ quality: 88 }).toBuffer();
 }
 
 /** Mała wersja zdjęcia do list i galerii. Gdy się nie uda: null i idzie oryginał. */
 export async function thumbnail(full: string) {
   try {
     const { default: sharp } = await import("sharp");
-    return await sharp(full).rotate().resize(320, 320, { fit: "inside", withoutEnlargement: true }).webp({ quality: 72 }).toBuffer();
+    return await sharp(await onlyStudio(full)).rotate().resize(320, 320, { fit: "inside", withoutEnlargement: true }).webp({ quality: 72 }).toBuffer();
   } catch {
     return null;
   }
@@ -105,8 +130,8 @@ export async function thumbnail(full: string) {
 // Zapisy jeden po drugim, żeby dwa szybkie kliknięcia nie nadpisały się nawzajem.
 let queue: Promise<unknown> = Promise.resolve();
 
-/** Zapisuje w pliku planu tylko treść, rolkę i zatwierdzenie wskazanych postów. */
-export const saveChanges = (month: string, changes: PostChange[]) => editPlanFile(month, (text) => mergeApprovals(text, changes));
+/** Zapisuje w pliku planu tylko treść, termin, profil, rolkę i zatwierdzenie wskazanych postów. */
+export const saveChanges = (month: string, changes: PostChange[]) => editPlanFile(month, (text) => mergeApprovals(text, changes, month));
 
 /** Nowa rolka w planie. Data musi być z tego miesiąca. */
 export const createPost = async (month: string, post: NewPost) =>
@@ -122,7 +147,7 @@ export function editPlanFile(month: string, edit: (text: string) => Edited | Pro
   const job = queue.then(async () => {
     const file = planFile((await filesOf(month)) ?? []);
     if (!file) return { ok: false as const, message: "Nie ma pliku planu w tym miesiącu." };
-    const text = await readFile(file.full, "utf8");
+    const text = await readFile(await onlyStudio(file.full), "utf8");
     const merged = await edit(text);
     if (!merged.ok) return merged;
     if (merged.text === text) return { ok: true as const };
@@ -158,21 +183,23 @@ async function toMp4(input: string, output: string) {
 }
 
 /**
- * Nowy plik we wspólnym folderze: zdjęcie albo film z komputera („Materiały”) lub gotowa rolka albo plansza („Gotowe grafiki i filmy”).
+ * Gotowa rolka, plansza albo własny plik osoby w „Gotowe grafiki i filmy”. Do „Materiały” aplikacja niczego nie dokłada.
  * Niczego nie nadpisuje – zajęta nazwa dostaje numer.
  */
-export function addMedia(month: string, kind: "material" | "rolka" | "grafika", name: string, data: Uint8Array) {
+export function addMedia(month: string, kind: "rolka" | "grafika" | "dodane", name: string, data: Uint8Array) {
   const job = queue.then(async () => {
     const files = await filesOf(month);
     if (!files) return { ok: false as const, message: "Nie ma planu tego miesiąca." };
-    const wanted = kind === "material" ? "Materiały" : "Gotowe grafiki i filmy";
+    const wanted = "Gotowe grafiki i filmy";
     const dir = await subfolder(wanted);
     if (!dir) return { ok: false as const, message: `W Azzura-Studio brakuje folderu „${wanted}”.` };
+    await onlyStudio(dir);
     const tmp = path.join(dir, `.zapis-${process.pid}.tmp`);
     const mp4 = path.join(dir, `.zapis-${process.pid}.mp4`);
     try {
       await writeFile(tmp, data);
-      const converted = kind === "rolka" ? await toMp4(tmp, mp4) : null;
+      // Film .mov z telefonu często nie otwiera się w przeglądarce, więc też zamieniamy go na MP4.
+      const converted = kind === "rolka" || (kind === "dodane" && /\.mov$/i.test(name)) ? await toMp4(tmp, mp4) : null;
       const target = freeName(converted ? name.replace(/\.\w+$/, ".mp4") : name, files.map((f) => f.name));
       // link() nie nadpisze pliku, który pojawił się w międzyczasie.
       await link(converted ?? tmp, path.join(dir, target));

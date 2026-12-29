@@ -19,7 +19,7 @@ test("narzędzia i zdjęcia z poradnika istnieją", () => {
 });
 
 test("każdy kształt ma tyle punktów, ile trzeba, i mieści się w scenie", () => {
-  assert.equal(Object.keys(ksztalty).length, 6);
+  assert.equal(Object.keys(ksztalty).length, 14);
   for (const [nazwa, ksztalt] of Object.entries(ksztalty)) {
     const p = ksztalt(1100);
     assert.equal(p.length, 3300, nazwa);

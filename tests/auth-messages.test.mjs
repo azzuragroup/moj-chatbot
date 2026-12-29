@@ -1,7 +1,7 @@
 // Logowanie i rejestracja: sprawdzanie pól i polskie komunikaty błędów. Bez sieci.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { AUTH_MESSAGES, MIN_PASSWORD, authErrorMessage, signUpOutcome, validateCredentials } from "../lib/authMessages.ts";
+import { AUTH_MESSAGES, MIN_PASSWORD, authErrorMessage, openedFromEmail, resetUrl, signUpOutcome, validateCredentials, validateNewPassword } from "../lib/authMessages.ts";
 
 test("pola: pusty e-mail, zły e-mail, puste hasło", () => {
   assert.equal(validateCredentials("", "haslo1234", "login"), AUTH_MESSAGES.emptyEmail);
@@ -42,4 +42,19 @@ test("wynik rejestracji: od razu zalogowany, potwierdź e-mail, konto istnieje",
   assert.equal(signUpOutcome({ session: null, user: { identities: [{}] } }), "confirm");
   assert.equal(signUpOutcome({ session: null, user: { identities: [] } }), "exists");
   assert.equal(signUpOutcome({ session: null, user: null }), "error");
+});
+
+test("zmiana hasła: długość, powtórzenie, link i świeżość wejścia z e-maila", () => {
+  assert.equal(validateNewPassword("", ""), AUTH_MESSAGES.emptyPassword);
+  assert.equal(validateNewPassword("1234567", "1234567"), AUTH_MESSAGES.shortPassword);
+  assert.equal(validateNewPassword("12345678", "12345679"), AUTH_MESSAGES.notSame);
+  assert.equal(validateNewPassword("12345678", "12345678"), null);
+  assert.equal(new URL(resetUrl("https://a.pl")).searchParams.get("next"), "/profile?haslo=nowe");
+  const now = 1_800_000_000_000;
+  const at = (method, ago) => [{ method, timestamp: now / 1000 - ago }];
+  assert.equal(openedFromEmail(at("recovery", 60), now), true);
+  assert.equal(openedFromEmail(at("recovery", 7200), now), false);
+  assert.equal(openedFromEmail(at("password", 60), now), false);
+  assert.equal(openedFromEmail(undefined, now), false);
+  assert.equal(authErrorMessage({ code: "same_password" }), AUTH_MESSAGES.samePassword);
 });

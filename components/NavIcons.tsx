@@ -76,6 +76,12 @@ const PATHS: Record<NavIcon, ReactNode> = {
       <path d="M3 10h18M8 3v4M16 3v4M7.5 14h3M13.5 14h3M7.5 17.5h3" />
     </>
   ),
+  articles: (
+    <>
+      <path d="M5 3h9l5 5v13H5z" />
+      <path d="M14 3v5h5M8.5 12.5h7M8.5 16.5h4.5" />
+    </>
+  ),
   profile: (
     <>
       <circle cx="12" cy="8.5" r="4" />

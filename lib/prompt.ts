@@ -10,7 +10,9 @@ const AZZURA_FACTS = `Informacje firmy (tylko te):
 - Działamy w Polsce, Czechach, Słowacji, Niemczech i na Węgrzech.
 - Bezpłatne doradztwo techniczne, bezpłatne próbki kurierem, dokumentacja
   (karty CE/ITB, CAD/BIM), indywidualne wyceny.
-- Kontakt: zapytanie@azzuragroup.com, +48 572 341 549.`;
+- Kontakt: zapytanie@azzuragroup.com, +48 572 341 549.
+- Gdzie kupić produkty: na razie informujemy o tym tylko przez telefon. Nie wymieniaj sklepów,
+  sieci ani dystrybutorów i nie pisz, co jest dostępne od ręki. Na takie pytanie podaj sam numer telefonu.`;
 
 /** Styl tekstów chatbota (bez zasad dla postów) – ten sam dla czatu i szkiców odpowiedzi na maile. */
 const AZZURA_STYLE = `- Bez sztampy w rodzaju „w dzisiejszym dynamicznym świecie” czy

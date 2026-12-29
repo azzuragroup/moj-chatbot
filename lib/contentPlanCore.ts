@@ -350,6 +350,10 @@ export const changesSchema = z.object({
       z.object({
         id: z.string().min(1).max(60),
         zatwierdzony: z.boolean(),
+        data: postSchema.shape.data.optional(),
+        godzina: postSchema.shape.godzina.optional(),
+        kanal: postSchema.shape.kanal.optional(),
+        konto: postSchema.shape.konto.optional(),
         format: z.enum(FORMATS).optional(),
         tytul: z.string().min(1).max(200).optional(),
         tekst: z.string().max(6000).optional(),
@@ -426,15 +430,16 @@ export function removePost(text: string, id: string): Merged {
 
 export type PostChange = z.infer<typeof changesSchema>["zmiany"][number];
 
-/** Wpisuje do pliku planu tekst i zatwierdzenia. Reszta pliku zostaje bez zmian; post z błędem nie przejdzie. */
-export function mergeApprovals(text: string, changes: PostChange[]): { ok: true; text: string } | { ok: false; message: string } {
+/** Wpisuje do pliku planu treść, termin, profil i zatwierdzenia postów. Reszta pliku zostaje bez zmian; post z błędem albo dniem z innego miesiąca nie przejdzie. */
+export function mergeApprovals(text: string, changes: PostChange[], month?: string): { ok: true; text: string } | { ok: false; message: string } {
   const before = parseContentPlan(text);
   if (!before.ok) return before;
   const raw = JSON.parse(text) as { posty: Record<string, unknown>[] };
   for (const c of changes) {
     const post = raw.posty.find((p) => p.id === c.id);
     if (!post) return { ok: false, message: "Plan w folderze się zmienił. Odśwież stronę." };
-    for (const key of ["format", "tytul", "tekst", "pliki", "rolka"] as const) if (c[key] !== undefined) post[key] = c[key];
+    if (month && c.data && !c.data.startsWith(monthKey(month.normalize("NFC")))) return { ok: false, message: "Wybierz dzień z tego miesiąca." };
+    for (const key of ["data", "godzina", "kanal", "konto", "format", "tytul", "tekst", "pliki", "rolka"] as const) if (c[key] !== undefined) post[key] = c[key];
     post.zatwierdzony = c.zatwierdzony;
   }
   const next = JSON.stringify(raw, null, 2);

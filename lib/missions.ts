@@ -1,4 +1,6 @@
 import "server-only";
+import { mentionsOmittedBrand } from "./omittedBrands";
+import { collectStrings } from "./outputGuardCore";
 import type { UsageRecorder } from "./rateLimitCore";
 import { APICallError, NoObjectGeneratedError, NoOutputGeneratedError, Output, generateText, isStepCount, type ToolSet } from "ai";
 import { createOpenRouter } from "@openrouter/ai-sdk-provider";
@@ -121,6 +123,7 @@ export async function runMission(
         continue;
       }
       issues = mission.sprawdz(parsed.data, pola);
+      if (mentionsOmittedBrand(collectStrings(parsed.data).join("\n"))) issues = [...issues, "nie wymieniaj nazw konkurencyjnych marek"];
       if (issues.length) continue;
 
       const zrodla = collectSources(result.sources);
@@ -332,6 +335,7 @@ async function runTwoStep(
           continue;
         }
         issues = mission.sprawdz(parsed.data, pola, { bezZrodel, zrodel });
+        if (mentionsOmittedBrand(collectStrings(parsed.data).join("\n"))) issues = [...issues, "nie wymieniaj nazw konkurencyjnych marek"];
         if (!issues.length) return { data: parsed.data };
       } catch (error) {
         const outcome = errorOutcome(error, signal);

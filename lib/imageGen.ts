@@ -10,7 +10,7 @@ import {
 } from "./images";
 
 // Nano Banana 2.
-export const IMAGE_MODEL = "google/gemini-3.1-flash-image-preview";
+export const IMAGE_MODEL = "google/gemini-3.1-flash-image";
 
 import type { ImageResult } from "./images";
 import type { UsageRecorder } from "./rateLimitCore";

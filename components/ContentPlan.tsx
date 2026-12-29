@@ -11,18 +11,12 @@ import {
   fileKey,
   FORMAT_LABEL,
   formatOf,
+  initialReel,
   FORMATS,
-  findPlanFile,
-  freeName,
   monthKey,
-  materialFolders,
-  newMaterials,
-  isImage,
   isVideo,
   looksLikeMedia,
   MEDIA_TYPES,
-  MAX_PLAN_BYTES,
-  parseContentPlan,
   postStatus,
   PROFILES,
   reelFiles,
@@ -164,28 +158,22 @@ function NewPostForm({ month, posts, onCreate, onClose }: { month: string; posts
 /**
  * Plan treści z folderu na komputerze: podgląd, poprawki i zatwierdzanie.
  * Na komputerze z folderem Azzura-Studio (localhost) posty widać od razu, a zatwierdzenia zapisują się w folderze.
- * Gdzie indziej: wybór folderu w przeglądarce i „Pobierz zatwierdzony plan”. Niczego stąd nie publikujemy.
+ * Innego folderu nie da się wybrać. Niczego stąd nie publikujemy.
  */
-export default function ContentPlan() {
-  const folderRef = useRef<HTMLInputElement>(null);
-  // Adresy podglądu zdjęć i filmów z wybranego folderu (tylko w tej przeglądarce).
+export default function ContentPlan({ odswiez = 0 }: { /** Zmiana liczby wczytuje plan od nowa, np. po dodaniu szkicu z katalogu. */ odswiez?: number }) {
+  // Adresy podglądu zdjęć i filmów.
   const [media, setMedia] = useState<Record<string, string>>({});
   // Zdjęcia i filmy, które można wstawić do rolki.
   const [library, setLibrary] = useState<string[]>([]);
   const [folders, setFolders] = useState<Record<string, string[]>>({});
   // Niewykorzystane pliki z wcześniejszych miesięcy (tylko plan z folderu na tym komputerze).
   const [older, setOlder] = useState<Older[]>([]);
-  const blobs = useRef<string[]>([]);
-  const dropBlobs = () => blobs.current.splice(0).forEach((url) => URL.revokeObjectURL(url));
-  useEffect(() => dropBlobs, []);
   const [plan, setPlan] = useState<Plan | null>(null);
   const [error, setError] = useState("");
   const [channel, setChannel] = useState<Channel | "all">("all");
   // Nowe zdjęcia i filmy z „Materiały”: podgląd najwyżej 12, liczba dla wszystkich.
   const [fresh, setFresh] = useState<{ total: number; items: { name: string; url: string }[] }>({ total: 0, items: [] });
-  useEffect(() => () => fresh.items.forEach((x) => x.url.startsWith("blob:") && URL.revokeObjectURL(x.url)), [fresh]);
   const [dirty, setDirty] = useState(false);
-  const [saved, setSaved] = useState(false);
   // Wpis pokazany obok listy. Bez wyboru: pierwszy z listy (na telefonie dopiero po kliknięciu „Podgląd”).
   const [picked, setPicked] = useState<string | null>(null);
   const [kind, setKind] = useState<Format | "all">("all");
@@ -236,6 +224,14 @@ export default function ContentPlan() {
     loadAuto();
     return () => clearTimeout(timer.current);
   }, []);
+
+  // Nowy post dopisany poza tą listą: najpierw zapisujemy zmiany, potem wczytujemy plan.
+  const refreshed = useRef(odswiez);
+  useEffect(() => {
+    if (refreshed.current === odswiez || !auto) return;
+    refreshed.current = odswiez;
+    void changeMonth(auto.month);
+  });
 
   // Niezapisane zmiany: przeglądarka pyta przed zamknięciem karty.
   useEffect(() => {
@@ -313,52 +309,8 @@ export default function ContentPlan() {
     await loadAuto(month);
   }
 
-  async function loadFolder(files: File[]) {
-    if (!files.length) return;
-    const file = findPlanFile(files);
-    if (!file) {
-      setError("W tym folderze nie ma jeszcze planu. Wybierz folder Azzura-Studio z Dokumentów.");
-      return;
-    }
-    if (dirty && !confirm("Masz niepobrane zmiany w planie. Otworzyć inny folder i je stracić?")) return;
-    setError("");
-    if (file.size > MAX_PLAN_BYTES) {
-      setError("Plik jest za duży. Wybierz plik .json z folderu „plany”.");
-      return;
-    }
-    const result = parseContentPlan(await file.text());
-    if (!result.ok) {
-      setError(result.message);
-      return;
-    }
-    const usable = files.filter((f) => (isImage(f.name) || isVideo(f.name)) && /^(image|video)\//.test(f.type));
-    dropBlobs();
-    setMedia(Object.fromEntries(usable.map((f) => [fileKey(f.name), blobUrl(f)])));
-    setLibrary(usable.map((f) => f.name));
-    setFolders(materialFolders(files));
-    const extra = newMaterials(files, result.plan.posty);
-    setFresh({ total: extra.length, items: extra.slice(0, 12).map((f) => ({ name: f.name, url: URL.createObjectURL(f) })) });
-    setAuto(null);
-    setOlder([]);
-    pending.current.clear();
-    setPlan(result.plan);
-    setChannel("all");
-    setKind("all");
-    setStatus("all");
-    setOpenId(null);
-    setPicked(null);
-    setSaved(false);
-    setDirty(false);
-  }
-
-  function blobUrl(file: Blob) {
-    const url = URL.createObjectURL(file);
-    blobs.current.push(url);
-    return url;
-  }
-
-  /** Plik do wspólnego folderu „Materiały” albo „Gotowe” (na tym komputerze) albo tylko do podglądu w tej karcie. */
-  async function addFile(file: Blob, name: string, kind: "material" | "rolka" | "grafika"): Promise<{ ok: true; name: string } | { ok: false; message: string }> {
+  /** Gotowa rolka, plansza albo plik wybrany przez osobę. Trafia do „Gotowe grafiki i filmy”. */
+  async function addFile(file: Blob, name: string, kind: "rolka" | "grafika" | "dodane"): Promise<{ ok: true; name: string } | { ok: false; message: string }> {
     const safe = safeMediaName(name);
     if (!safe) return { ok: false, message: "wybierz zdjęcie JPG, PNG, WebP albo film MP4, MOV, WebM." };
     if (file.size > 200 * 1024 * 1024) return { ok: false, message: "plik jest za duży, najwyżej 200 MB." };
@@ -397,17 +349,7 @@ export default function ContentPlan() {
       } catch {
         return { ok: false, message: "Nie udało się zapisać pliku. Spróbuj ponownie." };
       }
-    } else {
-      saved = freeName(safe, Object.keys(media));
-      url = blobUrl(file);
-      if (kind !== "material") {
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = saved;
-        a.click();
-        return { ok: true, name: saved };
-      }
-    }
+    } else return { ok: false, message: "Plan nie jest wczytany. Odśwież stronę." };
     setMedia((m) => ({ ...m, [fileKey(saved)]: url }));
     setLibrary((l) => [saved, ...l]);
     return { ok: true, name: saved };
@@ -415,11 +357,15 @@ export default function ContentPlan() {
 
   /** Plik z wcześniejszego miesiąca: kopia trafia do „Materiały” bieżącego, oryginał zostaje na miejscu. */
   async function borrow({ month, name }: Older): Promise<{ ok: true; name: string } | { ok: false; message: string }> {
+    if (!auto) return { ok: false, message: "Plan nie jest wczytany. Odśwież stronę." };
     try {
-      const res = await fetch(mediaUrl(month, name));
-      if (!res.ok) return { ok: false, message: "Nie udało się otworzyć pliku z wcześniejszego miesiąca." };
-      const reply = await addFile(await res.blob(), name, "material");
-      if (reply.ok) setOlder((o) => o.filter((x) => fileKey(x.name) !== fileKey(name)));
+      const res = await fetch("/api/planer/folder/plik/adres", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ miesiac: auto.month, nazwa: name, zMiesiaca: month }) });
+      if (res.status === 401) return { ok: false, message: "Sesja wygasła. Zaloguj się ponownie." };
+      const reply = (await res.json()) as { ok: true; name: string } | { ok: false; message: string };
+      if (!reply.ok) return reply;
+      setMedia((m) => ({ ...m, [fileKey(reply.name)]: mediaUrl(auto.month, reply.name) }));
+      setLibrary((l) => [reply.name, ...l]);
+      setOlder((o) => o.filter((x) => fileKey(x.name) !== fileKey(name)));
       return reply;
     } catch {
       return { ok: false, message: "Nie udało się skopiować pliku. Spróbuj ponownie." };
@@ -427,17 +373,20 @@ export default function ContentPlan() {
   }
 
   function update(id: string, change: Partial<ContentPost>) {
-    setPlan((p) => p && { ...p, posty: p.posty.map((x) => (x.id === id ? { ...x, ...change } : x)) });
+    setPlan((p) => p && { ...p, posty: sortPosts(p.posty.map((x) => (x.id === id ? { ...x, ...change } : x))) });
     setDirty(true);
-    setSaved(false);
     const post = plan?.posty.find((x) => x.id === id);
     if (!auto || !post) return;
     // Do pliku trafiają tylko zmienione pola.
-    const { format, tytul, tekst, rolka } = change;
+    const { data, godzina, kanal, konto, format, tytul, tekst, rolka } = change;
     pending.current.set(id, {
       ...pending.current.get(id),
       id,
       zatwierdzony: change.zatwierdzony ?? pending.current.get(id)?.zatwierdzony ?? post.zatwierdzony,
+      ...(data !== undefined && { data }),
+      ...(godzina !== undefined && { godzina }),
+      ...(kanal !== undefined && { kanal }),
+      ...(konto !== undefined && { konto }),
       ...(format !== undefined && { format }),
       ...(tytul !== undefined && { tytul }),
       ...(tekst !== undefined && { tekst }),
@@ -471,7 +420,6 @@ export default function ContentPlan() {
     if (problem) return problem;
     setPlan((p) => p && { ...p, posty: sortPosts([...p.posty, blankPost(post)]) });
     if (!auto) setDirty(true);
-    setSaved(false);
     // Nowy post ma być widoczny od razu, więc wyłączamy filtry i otwieramy edytor.
     setStatus("all");
     setChannel("all");
@@ -480,6 +428,25 @@ export default function ContentPlan() {
     setOpenId(post.id);
     setCreating(false);
     show(post.id);
+    return "";
+  }
+
+  /** Ten sam post na inny profil: osobna kopia z tą samą treścią i zdjęciami, do sprawdzenia od nowa. */
+  async function copyTo(post: ContentPost, profil: number): Promise<string> {
+    const { kanal, konto, nazwa } = PROFILES[profil];
+    const x: NewPost = { id: `nowa-${Date.now().toString(36)}`, data: post.data, godzina: post.godzina, kanal, konto, format: formatOf(post), tytul: post.tytul };
+    const problem = await editPlan("POST", { post: x });
+    if (problem || !auto) return problem;
+    const rolka = initialReel(post);
+    const copy: ContentPost = { ...blankPost(x), tekst: post.tekst, rolka };
+    setPlan((p) => p && { ...p, posty: sortPosts([...p.posty, copy]) });
+    pending.current.set(x.id, { id: x.id, zatwierdzony: false, tekst: post.tekst, rolka });
+    setDirty(true);
+    if (!(await flush(auto.month))) return "Kopia jest dodana, ale jej treść się nie zapisała. Kliknij „Zapisz ponownie”.";
+    setOpenId(x.id);
+    setPicked(x.id);
+    show(x.id);
+    setSyncNote(`Kopia jest gotowa: ${nazwa}. Dopasuj opis do tego profilu.`);
     return "";
   }
 
@@ -494,29 +461,18 @@ export default function ContentPlan() {
     setOpenId(null);
   }
 
-  function download() {
-    if (!plan) return;
-    const url = URL.createObjectURL(new Blob([JSON.stringify(plan, null, 2)], { type: "application/json" }));
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `${plan.nazwa.toLowerCase().replace(/[^\p{L}\d]+/gu, "-")}-zatwierdzony.json`;
-    a.click();
-    URL.revokeObjectURL(url);
-    setDirty(false);
-    setSaved(true);
-  }
-
   const approved = plan?.posty.filter((p) => p.zatwierdzony).length ?? 0;
   const visible = plan?.posty.filter((p) => (channel === "all" || p.kanal === channel) && (kind === "all" || formatOf(p) === kind) && (status === "all" || postStatus(p) === status)) ?? [];
   const count = (x: PostStatus) => plan?.posty.filter((p) => postStatus(p) === x).length ?? 0;
   const allApproved = Boolean(plan && approved === plan.posty.length);
-  const step = !plan ? 0 : allApproved || saved ? 2 : 1;
+  const step = !plan ? 0 : allApproved ? 2 : 1;
   const shown = visible.find((p) => p.id === picked) ?? visible[0];
   const edited = plan?.posty.find((p) => p.id === openId);
   const used = CHANNELS.filter((c) => plan?.posty.some((p) => p.kanal === c));
 
   const editor = (p: ContentPost) => (
     <ReelEditor
+      key={p.id}
       post={p}
       media={media}
       library={library}
@@ -526,8 +482,9 @@ export default function ContentPlan() {
       inFolder={Boolean(auto)}
       online={Boolean(auto?.online)}
       onChange={(change) => update(p.id, change)}
+      onAdd={(file) => addFile(file, file.name, "dodane")}
+      onCopy={(profil) => copyTo(p, profil)}
       onRemove={p.wlasny ? () => removeReel(p) : undefined}
-      onAdd={(file) => addFile(file, file.name, "material")}
       onExport={(file, slide) =>
         slide
           ? addFile(file, `${formatOf(p)}-${p.id}-${p.data}-${slide}.jpg`, "grafika")
@@ -546,7 +503,7 @@ export default function ContentPlan() {
               ? `Zatwierdzone: ${approved} z ${plan.posty.length}${auto ? ` · ${(auto.online ? SAVE_ONLINE : SAVE_LABEL)[saveState]}` : ""}`
               : loading
                 ? "Wczytuję plan…"
-                : "Wybierz folder Azzura-Studio z Dokumentów. Zdjęcia i teksty zostają na Twoim komputerze."}
+                : "Plan miesiąca widzi tylko administrator. Poniżej możesz przygotować własne szkice."}
           </p>
         </div>
         <div className="content-plan-actions">
@@ -569,33 +526,11 @@ export default function ContentPlan() {
               Nowy post
             </button>
           )}
-          {!auto && !loading && <button type="button" className={plan ? "button-secondary" : undefined} onClick={() => folderRef.current?.click()}>
-            {plan ? "Inny folder" : "Wybierz folder Azzura-Studio"}
-          </button>}
           {auto && !auto.online && (
             <button type="button" className="button-secondary" disabled={Boolean(syncing)} onClick={sync}>
               {syncing ? "Synchronizuję…" : "Synchronizuj z wersją online"}
             </button>
           )}
-          {plan && !auto && (
-            <button type="button" onClick={download}>
-              Pobierz zatwierdzony plan
-            </button>
-          )}
-          <input
-            ref={(el) => {
-              folderRef.current = el;
-              // React nie zna tego atrybutu jako właściwości: wybór całego folderu.
-              el?.setAttribute("webkitdirectory", "");
-            }}
-            type="file"
-            aria-label="Folder miesiąca"
-            hidden
-            onChange={(e) => {
-              loadFolder([...(e.target.files ?? [])]);
-              e.target.value = "";
-            }}
-          />
         </div>
       </div>
 

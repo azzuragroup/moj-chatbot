@@ -3,6 +3,7 @@ import "server-only";
 import { cache } from "react";
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
+import { openedFromEmail } from "@/lib/authMessages";
 import { displayFromMetadata } from "@/lib/userDisplay";
 
 /**
@@ -55,6 +56,13 @@ export type UserDb = NonNullable<Awaited<ReturnType<typeof createClient>>>;
  * (claims.user_metadata) – tylko do wyświetlenia w nagłówku, nigdy do decyzji o dostępie.
  */
 export type CurrentUser = { id: string; email: string | null; name: string | null; avatarUrl: string | null };
+
+/** Dane do zmiany hasła ze zweryfikowanego tokenu: czy konto ma hasło i czy ktoś wszedł przed chwilą z linku w e-mailu. */
+export async function getPasswordState() {
+  const claims = (await (await createClient())?.auth.getClaims())?.data?.claims;
+  const providers = claims?.app_metadata?.providers;
+  return { hasPassword: !Array.isArray(providers) || providers.includes("email"), fromLink: openedFromEmail(claims?.amr) };
+}
 
 /**
  * Zalogowana osoba albo null. Tożsamość ustala wyłącznie serwer:

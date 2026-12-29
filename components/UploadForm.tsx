@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { FILE_TYPES, FileTextError, MAX_PARTS, readFileText, splitIntoParts, titleFromName } from "@/lib/fileText";
 import {
   MAX_CONTENT,
   MAX_TITLE,
@@ -49,6 +50,7 @@ export default function UploadForm({ initialDocuments, isAdmin }: { initialDocum
   const [listError, setListError] = useState("");
   const [files, setFiles] = useState<{ title: string; content: string }[]>([]);
   const [fileProgress, setFileProgress] = useState("");
+  const [reading, setReading] = useState(false);
 
   async function refreshList() {
     try {
@@ -172,24 +174,34 @@ export default function UploadForm({ initialDocuments, isAdmin }: { initialDocum
     }
   }
 
-  /** Pliki z komputera: jeden trafia do formularza, kilka – na listę do dodania po kolei. */
+  /** Pliki z komputera: jeden trafia do formularza, kilka (albo długi, podzielony na części) – na listę do dodania po kolei. */
   async function pickFiles(list: FileList | null) {
     if (!list?.length) return;
     setMessage(null);
-    const read = await Promise.all([...list].map(async (f) => documentFromFile(f.name, await f.text())));
-    const bad = read.filter((d) => !d.title || !d.content || d.content.length > MAX_CONTENT);
-    const good = read.filter((d) => !bad.includes(d));
-    if (bad.length)
-      setMessage({
-        kind: "warning",
-        text: `Pominięte pliki: ${bad.map((d) => d.title || "bez tytułu").join(", ")}.`,
-        hint: `Plik musi mieć treść i najwyżej ${MAX_CONTENT.toLocaleString("pl-PL")} znaków.`,
-      });
+    setReading(true);
+    const good: { title: string; content: string }[] = [];
+    const bad: string[] = [];
+    // Po kolei, żeby kilka dużych plików nie zajęło całej pamięci przeglądarki.
+    for (const f of [...list]) {
+      try {
+        const text = await readFileText(f.name, await f.arrayBuffer());
+        const { title, content } = /\.(txt|md)$/i.test(f.name) ? documentFromFile(f.name, text) : { title: titleFromName(f.name).slice(0, MAX_TITLE), content: text };
+        if (!title || !content) throw new FileTextError("plik nie ma treści");
+        const parts = splitIntoParts(content, MAX_CONTENT);
+        if (parts.length > MAX_PARTS) throw new FileTextError(`plik jest za długi (ponad ${(MAX_CONTENT * MAX_PARTS).toLocaleString("pl-PL")} znaków)`);
+        parts.forEach((c, i) => good.push({ title: i ? `${title.slice(0, MAX_TITLE - 12)}, część ${i + 1}` : title, content: c }));
+      } catch (err) {
+        bad.push(`„${f.name}”: ${err instanceof FileTextError ? err.message : "nie udało się go odczytać"}`);
+      }
+    }
+    setReading(false);
+    if (bad.length) setMessage({ kind: "warning", text: `Pominięte pliki. ${bad.join(". ")}.` });
     if (good.length === 1) {
       setFiles([]);
       setTitle(good[0].title);
       setContent(good[0].content);
-    } else setFiles(good.sort((a, b) => a.title.localeCompare(b.title, "pl")));
+      if (!bad.length) setMessage({ kind: "ok", text: "Plik odczytany. Sprawdź tekst poniżej i kliknij „Dodaj do bazy wiedzy”." });
+    } else setFiles(good.sort((a, b) => a.title.localeCompare(b.title, "pl", { numeric: true })));
   }
 
   /** Dodaje pliki po kolei. Przy pierwszym błędzie (np. limit) staje, a niedodane zostają na liście. */
@@ -314,19 +326,23 @@ export default function UploadForm({ initialDocuments, isAdmin }: { initialDocum
     <>
       <form className="card profile-card upload-form" onSubmit={submit} noValidate aria-busy={busy}>
         <label className="upload-label" htmlFor="doc-files">
-          Wczytaj z plików (.txt, .md)
+          Wczytaj z plików
         </label>
         <input
           id="doc-files"
           type="file"
           multiple
-          accept=".txt,.md,text/plain,text/markdown"
-          disabled={busy}
+          accept={FILE_TYPES.join(",")}
+          aria-describedby="doc-files-note"
+          disabled={busy || reading}
           onChange={(e) => {
             const input = e.currentTarget;
             void pickFiles(input.files).finally(() => (input.value = ""));
           }}
         />
+        <p id="doc-files-note" className="note" role="status">
+          {reading ? "Odczytuję tekst z pliku…" : "PDF, Word, Excel, PowerPoint, CSV albo tekst. Długi plik podzielimy na części."}
+        </p>
         {files.length > 0 && (
           <div className="upload-files">
             <p className="note">Do dodania: {files.map((f) => f.title).join(", ")}.</p>
@@ -418,7 +434,7 @@ export default function UploadForm({ initialDocuments, isAdmin }: { initialDocum
         )}
 
         <div className="profile-footer">
-          <button type="submit" disabled={busy}>
+          <button type="submit" disabled={busy || reading}>
             {busy && stage ? STAGE_LABELS[stage].progress : "Dodaj do bazy wiedzy"}
           </button>
           <a href="/">← Wróć do czatu</a>

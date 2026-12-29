@@ -7,6 +7,7 @@ import { useCurrentUser } from "./CurrentUser";
 import { isAuthPath, isNavActive, isStandalonePath, NAV_GROUPS, navItemFor } from "./nav";
 import { CloseIcon, LogoutIcon, MenuIcon, NavIconSvg } from "./NavIcons";
 import { AUTH_CHANNEL } from "./SessionGuard";
+import SwiatloStrony from "./SwiatloStrony";
 import ThemeToggle from "./ThemeToggle";
 
 /** Czy bieżąca strona ma panel z menu (zalogowana osoba, poza logowaniem i rolką /rolka). */
@@ -34,6 +35,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
           <header className="page-head">
             <h1>{page.title}</h1>
             <p>{page.description}</p>
+            <SwiatloStrony key={page.href} icon={page.icon} />
           </header>
         )}
         {children}

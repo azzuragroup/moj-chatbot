@@ -49,7 +49,7 @@ export async function GET(req: Request) {
 
 const MAX_UPLOAD = 200 * 1024 * 1024; // jak proxyClientMaxBodySize w next.config.ts
 
-/** Nowe zdjęcie albo film z komputera („Materiały”) lub gotowa rolka. Treść zapytania to sam plik. */
+/** Gotowa rolka, plansza albo własny plik z Planera. Treść zapytania to sam plik. */
 export async function POST(req: Request) {
   const no = await denied();
   if (no) return no;
@@ -63,12 +63,13 @@ export async function POST(req: Request) {
   if (size > MAX_UPLOAD) return fail("Plik jest za duży. Najwyżej 200 MB.", 413);
   const q = new URL(req.url).searchParams;
   const wanted = q.get("rodzaj");
-  const kind = wanted === "rolka" || wanted === "grafika" ? wanted : "material";
+  // Gotowa rolka, plansza albo plik, który osoba sama wybrała w poście. Do „Materiały” aplikacja niczego nie dokłada.
+  if (wanted !== "rolka" && wanted !== "grafika" && wanted !== "dodane") return fail("Nieznany rodzaj pliku.", 403);
   const name = safeMediaName(q.get("nazwa") ?? "");
   if (!name) return fail("Wybierz zdjęcie JPG, PNG, WebP albo film MP4, MOV, WebM.", 400);
   const data = new Uint8Array(await req.arrayBuffer());
   if (data.length !== size) return fail("Plik nie wczytał się w całości. Spróbuj ponownie.", 400);
   if (!looksLikeMedia(name, data)) return fail("Zawartość pliku nie zgadza się z jego nazwą. Zapisz go jeszcze raz jako JPG albo MP4.", 400);
-  const result = await addMedia(q.get("miesiac") ?? "", kind, name, data);
+  const result = await addMedia(q.get("miesiac") ?? "", wanted, name, data);
   return Response.json(result, { status: result.ok ? 200 : 400 });
 }

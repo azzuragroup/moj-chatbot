@@ -8,6 +8,7 @@ import {
   releaseWebhookEvent,
   type Briefing,
 } from "./briefing";
+import { mentionsOmittedBrand } from "./omittedBrands";
 import { describeModelError } from "./images";
 import { containsAssistantCommands } from "./input";
 import { getBriefingModel } from "./model";
@@ -47,7 +48,7 @@ async function writeNote(event: WebhookEvent, now: Date, hasCommands: boolean): 
         maxRetries: 1,
         timeout: { totalMs: ATTEMPT_TIMEOUT_MS },
       });
-      const checked = checkWebhookNote(result.text);
+      const checked = mentionsOmittedBrand(result.text) ? { ok: false as const, problem: "nazwa konkurencyjnej marki" } : checkWebhookNote(result.text);
       // Diagnostyka: tylko liczby i opis problemu, bez treści zdarzenia.
       console.info("[webhook]", { proba: attempt, koniec: result.finishReason, problem: checked.ok ? null : checked.problem });
       if (checked.ok && result.finishReason === "stop") return checked;

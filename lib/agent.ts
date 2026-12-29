@@ -12,6 +12,7 @@ import {
   type UIMessage,
 } from "ai";
 import { createOpenRouter } from "@openrouter/ai-sdk-provider";
+import { mentionsOmittedBrand, OMITTED_ANSWER } from "./omittedBrands";
 import { ANALYSIS_INSTRUCTIONS, INSTRUCTIONS, PLANNER_INSTRUCTIONS, REEL_INSTRUCTIONS, TITLE_INSTRUCTIONS, TRAVEL_SUMMARY_INSTRUCTIONS } from "./prompt";
 import { z } from "zod";
 import { getHolidays } from "./holidays";
@@ -115,7 +116,7 @@ export async function runChat(
   // Zdarzenia bezpieczeństwa: sam powód, bez treści rozmowy.
   const blocked = (reason: string) => (user ? logSecurityEvent(user, "zatrzymana odpowiedź", reason) : undefined);
   const notesForbidden = (text: string) => {
-    const leak = leaksInstructions(text);
+    const leak = leaksInstructions(text) || mentionsOmittedBrand(text);
     if (leak) void blocked("notatka: znacznik albo fragment instrukcji agenta");
     return leak;
   };
@@ -334,6 +335,7 @@ export async function runAnalyze(
       if (user) await logSecurityEvent(user, "zatrzymana odpowiedź", "analiza: znacznik albo fragment instrukcji agenta");
       return reply({ ok: false, kind: "blocked", message: BLOCKED_ANSWER, issues: [] });
     }
+    if (mentionsOmittedBrand(collectStrings(validated.analysis).join("\n"))) return reply({ ok: false, kind: "blocked", message: OMITTED_ANSWER, issues: [] });
     return reply({
       ok: true,
       analysis: enforceReviewOnCommands(enforceReviewRules(validated.analysis), message),
@@ -486,6 +488,7 @@ export async function runWeekDrafts(
         { status: 502 },
       );
     }
+    if (mentionsOmittedBrand(collectStrings(result.output).join("\n"))) return Response.json({ ok: false, message: OMITTED_ANSWER }, { status: 502 });
     const byDate = new Map(result.output.posty.map((p) => [p.data, p]));
     const szkice: WeekDraft[] = [];
     for (const [i, item] of items.entries()) {
@@ -562,6 +565,7 @@ export async function rewritePost(body: RewriteRequest, { apiKey, modelId }: Con
     const wynik = result.output;
     const text = collectStrings(wynik).join("\n");
     if (leaksInstructions(text)) return Response.json({ ok: false, message: BLOCKED_ANSWER }, { status: 502 });
+    if (mentionsOmittedBrand(text)) return Response.json({ ok: false, message: OMITTED_ANSWER }, { status: 502 });
     // Ceny i obietnice (rabat, darmowa dostawa) nie wchodzą do posta.
     if (containsPrice(text) || findOfferPromises(text).length) {
       return Response.json({ ok: false, message: "W nowej treści pojawiła się cena albo promocja, więc jej nie pokazuję. Spróbuj ponownie." }, { status: 502 });
@@ -616,7 +620,7 @@ async function nameConversation(
         tokenyRozumowania: result.usage.outputTokenDetails?.reasoningTokens,
         jestTytul: Boolean(title),
       });
-      if (title) {
+      if (title && !mentionsOmittedBrand(title)) {
         const saved = await updateConversationTitle(db, id, title);
         console.info("[tytuł] zapisany w conversations.title:", saved ? "tak" : "nie");
         return;

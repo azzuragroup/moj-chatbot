@@ -17,6 +17,7 @@ import {
   MAX_SCENES,
   mixEffects,
   postProblems,
+  PROFILES,
   reelLength,
   sceneAt,
   splitHashtags,
@@ -54,6 +55,9 @@ const LAYOUTS: [Effect, string][] = [
 ];
 const layoutOf = (e?: Effect): Effect => (e === "plakat" || e === "ramka" || e === "litery" ? e : "przyblizenie");
 
+/** Ostatni dzień miesiąca, w którym jest post. */
+const lastDay = (iso: string) => new Date(Date.UTC(Number(iso.slice(0, 4)), Number(iso.slice(5, 7)), 0)).toISOString().slice(0, 10);
+
 /** Post, karuzela albo rolka: podgląd z napisami, a obok treść, sceny, pliki i prośba o zmianę. */
 export default function ReelEditor({
   post: p,
@@ -65,8 +69,9 @@ export default function ReelEditor({
   inFolder,
   online,
   onChange,
-  onAdd,
   onExport,
+  onAdd,
+  onCopy,
   onRemove,
 }: {
   post: ContentPost;
@@ -81,9 +86,12 @@ export default function ReelEditor({
   /** Pliki zapisują się w wersji online, a nie w folderze na komputerze. */
   online: boolean;
   onChange: (change: Partial<ContentPost>) => void;
-  onAdd: (file: File) => Promise<Added>;
   /** Gotowy film albo plansza (wtedy z numerem). */
   onExport: (file: Blob, slide?: number) => Promise<Added>;
+  /** Własne zdjęcie albo film wybrany przez osobę. */
+  onAdd: (file: File) => Promise<Added>;
+  /** Kopia posta na inny profil (numer z PROFILES). Zwraca opis problemu albo pusty tekst. */
+  onCopy: (profil: number) => Promise<string>;
   /** Tylko dla posta dodanego w Planerze. */
   onRemove?: () => void;
 }) {
@@ -97,7 +105,6 @@ export default function ReelEditor({
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const smallRef = useRef<HTMLCanvasElement | null>(null);
   const assets = useRef(new Map<string, ReelAsset>());
-  const fileRef = useRef<HTMLInputElement>(null);
   const abort = useRef<AbortController | null>(null);
   const latest = useRef(reel);
   const timeRef = useRef(1);
@@ -106,7 +113,6 @@ export default function ReelEditor({
   const [recording, setRecording] = useState(false);
   const [broken, setBroken] = useState<string[]>([]);
   const [more, setMore] = useState(false);
-  const [drag, setDrag] = useState(false);
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const [note, setNote] = useState("");
@@ -117,6 +123,8 @@ export default function ReelEditor({
   const [ask, setAsk] = useState("");
   const [previous, setPrevious] = useState<Snapshot | null>(null);
   const [text, setText] = useState(() => splitHashtags(p.tekst));
+
+  const locked = Boolean(busy) || recording;
 
   const draw = useCallback(
     (t: number) => {
@@ -266,21 +274,36 @@ export default function ReelEditor({
     setGallery(false);
   }
 
-  async function addFiles(files: File[]) {
-    if (!files.length || busy) return;
+  const fileInput = useRef<HTMLInputElement>(null);
+  const [dragging, setDragging] = useState(false);
+
+  /** Zdjęcia i filmy z komputera albo telefonu, wybrane przez osobę. Zapisują się w „Gotowe grafiki i filmy”. */
+  async function addOwn(files: File[]) {
+    if (!files.length || locked) return;
     setError("");
+    setNote("");
+    const room = Math.max(1, MAX_SCENES - reel.sceny.length);
     const names: string[] = [];
-    for (const [i, f] of files.slice(0, MAX_SCENES).entries()) {
-      setBusy(files.length > 1 ? `Dodaję plik ${i + 1} z ${files.length}…` : "Dodaję plik…");
-      const reply = await onAdd(f);
-      if (!reply.ok) {
-        setError(`„${f.name}”: ${reply.message}`);
-        break;
-      }
-      names.push(reply.name);
+    const bad: string[] = [];
+    for (const [i, file] of files.slice(0, room).entries()) {
+      setBusy(files.length > 1 ? `Dodaję plik ${i + 1} z ${Math.min(files.length, room)}…` : "Dodaję plik…");
+      const reply = await onAdd(file);
+      if (reply.ok) names.push(reply.name);
+      else bad.push(`„${file.name}”: ${reply.message}`);
     }
-    if (names.length) insert(names);
     setBusy("");
+    if (names.length) insert(names);
+    if (files.length > room) bad.push(`W poście mieści się ${MAX_SCENES} plików, więc reszta została pominięta.`);
+    if (bad.length) setError(bad.join(" "));
+  }
+
+  const [copyProfile, setCopyProfile] = useState(() => Math.max(0, PROFILES.findIndex((x) => x.kanal !== p.kanal && x.konto !== "dragonwood.pl")));
+  async function makeCopy() {
+    setError("");
+    setBusy("Kopiuję post…");
+    const problem = await onCopy(copyProfile);
+    setBusy("");
+    if (problem) setError(problem);
   }
 
   async function takeOlder(file: { month: string; name: string }) {
@@ -447,23 +470,22 @@ export default function ReelEditor({
 
   const problems = postProblems(p);
   const missing = [...new Set(shown.map((s) => s.plik).filter((n) => !media[fileKey(n)] || broken.includes(n)))];
-  const locked = Boolean(busy) || recording;
   const active = shown.length ? sceneAt(shown, time).index : -1;
 
   return (
     <article
       className="reel"
-      data-drag={drag}
+      data-dragging={dragging}
       onDragOver={(e) => {
         if (!e.dataTransfer.types.includes("Files")) return;
         e.preventDefault();
-        setDrag(true);
+        setDragging(true);
       }}
-      onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget as Node) && setDrag(false)}
+      onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && setDragging(false)}
       onDrop={(e) => {
         e.preventDefault();
-        setDrag(false);
-        if (!locked) addFiles([...e.dataTransfer.files]);
+        setDragging(false);
+        void addOwn([...e.dataTransfer.files]);
       }}
     >
       <div className="reel-preview">
@@ -472,8 +494,11 @@ export default function ReelEditor({
           {reel.sceny.length === 0 && (
             <div className="reel-empty">
               <p>Ten post nie ma jeszcze zdjęć.</p>
-              <button type="button" disabled={locked} onClick={() => fileRef.current?.click()}>
-                Dodaj z komputera
+              <button type="button" disabled={locked} onClick={() => setGallery(true)}>
+                Wybierz z materiałów
+              </button>
+              <button type="button" className="button-secondary" disabled={locked} onClick={() => fileInput.current?.click()}>
+                Wgraj własne
               </button>
             </div>
           )}
@@ -547,6 +572,35 @@ export default function ReelEditor({
             {p.konto}, {p.godzina}
           </span>
         </p>
+
+        <div className="new-reel-row">
+          <label>
+            Profil
+            <select
+              value={PROFILES.findIndex((x) => x.kanal === p.kanal && x.konto === p.konto)}
+              disabled={locked}
+              onChange={(e) => {
+                const { kanal, konto } = PROFILES[Number(e.target.value)];
+                onChange({ kanal, konto, zatwierdzony: false });
+              }}
+            >
+              {!PROFILES.some((x) => x.kanal === p.kanal && x.konto === p.konto) && <option value={-1}>{`${CHANNEL_LABEL[p.kanal]}, ${p.konto}`}</option>}
+              {PROFILES.map((x, i) => (
+                <option key={x.nazwa} value={i}>
+                  {x.nazwa}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Dzień
+            <input type="date" required value={p.data} min={`${p.data.slice(0, 7)}-01`} max={lastDay(p.data)} disabled={locked} onChange={(e) => e.target.value.slice(0, 7) === p.data.slice(0, 7) && onChange({ data: e.target.value })} />
+          </label>
+          <label>
+            Godzina
+            <input type="time" required value={p.godzina} disabled={locked} onChange={(e) => e.target.value && onChange({ godzina: e.target.value })} />
+          </label>
+        </div>
 
         <div role="group" aria-label="Format posta" className="reel-chips">
           {FORMATS.map((f) => (
@@ -708,14 +762,27 @@ export default function ReelEditor({
         <section className="reel-box">
           <h4>{swap !== null ? `Nowe zdjęcie lub film do sceny ${swap + 1}` : format === "post" && shown.length ? "Inne zdjęcie" : "Dodaj zdjęcie lub film"}</h4>
           <div className="reel-buttons">
-            <button type="button" disabled={locked || (swap === null && format !== "post" && reel.sceny.length >= MAX_SCENES)} onClick={() => fileRef.current?.click()}>
-              Z komputera
-            </button>
             {library.length > 0 && (
-              <button type="button" className="button-secondary" aria-expanded={gallery} disabled={locked} onClick={() => setGallery(!gallery)}>
+              <button type="button" aria-expanded={gallery} disabled={locked} onClick={() => setGallery(!gallery)}>
                 Z materiałów ({library.length})
               </button>
             )}
+            <button type="button" className={library.length ? "button-secondary" : undefined} disabled={locked || (swap === null && format !== "post" && reel.sceny.length >= MAX_SCENES)} onClick={() => fileInput.current?.click()}>
+              Wgraj z komputera lub telefonu
+            </button>
+            <input
+              ref={fileInput}
+              type="file"
+              hidden
+              multiple
+              aria-label="Własne zdjęcia i filmy"
+              accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime,video/webm"
+              onChange={(e) => {
+                const files = [...(e.target.files ?? [])];
+                e.target.value = "";
+                void addOwn(files);
+              }}
+            />
             {older.length > 0 && (
               <button type="button" className="button-secondary" aria-expanded={oldOnes} disabled={locked} onClick={() => setOldOnes(!oldOnes)}>
                 Z wcześniejszych miesięcy ({older.length})
@@ -727,7 +794,7 @@ export default function ReelEditor({
               </button>
             )}
           </div>
-          <p className="note">Możesz też przeciągnąć pliki z pulpitu w to okno. JPG, PNG, WebP, MP4, MOV, WebM, do 200 MB.</p>
+          <p className="note">Możesz też przeciągnąć pliki na ten post. JPG, PNG, WebP, MP4, MOV albo WebM, najwyżej {online ? 50 : 200} MB.</p>
           {gallery && <Gallery library={library} folders={folders} media={media} disabled={locked || (swap === null && format !== "post" && reel.sceny.length >= MAX_SCENES)} onPick={(n) => insert([n])} />}
           {oldOnes && (
             <>
@@ -743,18 +810,6 @@ export default function ReelEditor({
               </ul>
             </>
           )}
-          <input
-            ref={fileRef}
-            type="file"
-            multiple
-            hidden
-            aria-label="Zdjęcia i filmy do rolki"
-            accept=".jpg,.jpeg,.png,.webp,.mp4,.mov,.webm"
-            onChange={(e) => {
-              addFiles([...(e.target.files ?? [])]);
-              e.target.value = "";
-            }}
-          />
         </section>
 
         {p.uwaga && <p className="content-post-hint">Sprawdź: {p.uwaga}</p>}
@@ -766,6 +821,21 @@ export default function ReelEditor({
         <button type="button" className={p.zatwierdzony ? "button-secondary" : undefined} disabled={locked || (!p.zatwierdzony && problems.length > 0)} onClick={() => onChange({ zatwierdzony: !p.zatwierdzony })}>
           {p.zatwierdzony ? "Cofnij zatwierdzenie" : "Zatwierdź"}
         </button>
+        <div className="reel-copy">
+          <label>
+            Ten sam post na innym profilu
+            <select value={copyProfile} disabled={locked} onChange={(e) => setCopyProfile(Number(e.target.value))}>
+              {PROFILES.map((x, i) => (
+                <option key={x.nazwa} value={i}>
+                  {x.nazwa}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button type="button" className="button-secondary" disabled={locked} onClick={makeCopy}>
+            Utwórz kopię
+          </button>
+        </div>
         {onRemove && (
           <button type="button" className="button-secondary" disabled={locked} onClick={onRemove}>
             Usuń ten post z planu

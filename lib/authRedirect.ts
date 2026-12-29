@@ -70,7 +70,7 @@ export function loginPath(next: unknown): string {
 }
 
 /** Powody powrotu na /login z błędem (?blad=…). */
-export type LoginErrorReason = "link" | "google" | "google-anulowane" | "google-wygaslo";
+export type LoginErrorReason = "link" | "google" | "google-anulowane" | "google-brak-konta" | "google-wygaslo";
 
 /** Parametry, którymi Supabase/Google zgłaszają błąd logowania u dostawcy. */
 const OAUTH_ERROR_PARAMS = ["error", "error_code", "error_description"] as const;
@@ -86,6 +86,8 @@ export function oauthErrorReason(params: Params): LoginErrorReason | null {
   const error = params.get("error");
   if (!error || !(params.has("error_code") || params.has("error_description"))) return null;
   const code = params.get("error_code") ?? "";
+  // Nowe konta są wyłączone, a tej osoby nie ma na liście kont.
+  if (code === "signup_disabled") return "google-brak-konta";
   if (error === "access_denied" || code === "access_denied") return "google-anulowane";
   if (code === "bad_oauth_state" || code === "flow_state_expired" || code === "flow_state_not_found") return "google-wygaslo";
   return "google";

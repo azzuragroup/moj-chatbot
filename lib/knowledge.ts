@@ -265,7 +265,7 @@ const DOCUMENT_NOTE =
   "Pole pochodzenie mówi, czyj to dokument. Gdy własny dokument osoby przeczy wspólnej bazie firmy, podaj wersję z bazy firmy i napisz o różnicy.";
 
 /** Fragment oznaczony jako treść dokumentu; znaczniki o tej samej nazwie w środku usuwamy, żeby nie dało się „zamknąć” dokumentu. */
-function markDocument(text: string) {
+export function markDocument(text: string) {
   const safe = text.replace(new RegExp(`<\\s*/?\\s*${DOCUMENT_TAG}\\s*>`, "gi"), "");
   return `<${DOCUMENT_TAG}>\n${safe}\n</${DOCUMENT_TAG}>`;
 }
