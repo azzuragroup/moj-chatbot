@@ -316,3 +316,16 @@ test("zakończony miesiąc: z internetu schodzą tylko jego własne pliki", () =
   assert.deepEqual([...finishedFiles(styczen, [post({ pliki: ["wspolny.JPG"] })])], ["stary.jpg", "rolka-01.mp4"]);
   assert.deepEqual([...finishedFiles([], styczen)], []);
 });
+
+test("własne kolory i czcionka zapisują się w planie, a styl z kreatora przywraca kolory zestawu", async () => {
+  const { withStyle } = await import("../lib/contentPlanCore.ts");
+  const rolka = { napisy: "dol", barwy: { tlo: "#112233", napis: "#FFEE00" }, kroj: "lora", sceny: [] };
+  const r = parse(post({ rolka }));
+  assert.ok(r.ok);
+  assert.deepEqual(r.plan.posty[0].rolka, rolka);
+  const next = withStyle(r.plan.posty[0].rolka, "firmowa");
+  assert.equal(next.barwy, undefined);
+  assert.equal(next.kroj, "lora");
+  assert.equal(parse(post({ rolka: { ...rolka, barwy: { tlo: "red" } } })).ok, false);
+  assert.equal(parse(post({ rolka: { ...rolka, kroj: "comic" } })).ok, false);
+});

@@ -191,7 +191,7 @@ export default function ReelEditor({
         assets.current.set(plik, img);
       }
     }
-    const style = reelStyle(look);
+    const style = reelStyle(look, reel);
     Promise.all([loadLogo(), loadFonts(style, reel.sceny)]).then(arrived, arrived);
     again();
   }, [reel, media, draw, look]);

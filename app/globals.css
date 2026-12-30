@@ -6943,6 +6943,22 @@ button.link-button:hover:not(:disabled) {
   gap: 8px;
 }
 
+.reel-picker {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.reel-box .reel-picker input {
+  width: 44px;
+  height: 36px;
+  padding: 2px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: transparent;
+  cursor: pointer;
+}
+
 .reel-color span {
   width: 18px;
   height: 18px;

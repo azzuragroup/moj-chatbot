@@ -1,10 +1,21 @@
-import { Montserrat, Playfair_Display } from "next/font/google";
-import { reelLength, type Color, type ContentPost, type Reel, type Scene } from "@/lib/contentPlanCore";
-import type { ReelStyle } from "@/lib/reelDraw";
+import { Lora, Montserrat, Oswald, Playfair_Display } from "next/font/google";
+import { reelLength, type Color, type ContentPost, type Font, type Reel, type Scene } from "@/lib/contentPlanCore";
+import { isLight, type ReelStyle } from "@/lib/reelDraw";
 
 // Kroje z filmów Dragonwood. Wczytują się dopiero przy rolce.
-const montserrat = Montserrat({ subsets: ["latin", "latin-ext"], weight: "600", preload: false });
+const montserrat = Montserrat({ subsets: ["latin", "latin-ext"], weight: ["600", "800"], preload: false });
 const playfair = Playfair_Display({ subsets: ["latin", "latin-ext"], weight: "400", style: "italic", preload: false });
+const oswald = Oswald({ subsets: ["latin", "latin-ext"], weight: ["500", "700"], preload: false });
+const lora = Lora({ subsets: ["latin", "latin-ext"], weight: ["500", "700"], preload: false });
+const playfairUp = Playfair_Display({ subsets: ["latin", "latin-ext"], weight: ["500", "700"], preload: false });
+
+/** Kroje do wyboru: duży i mały napis z tej samej rodziny. */
+export const FONT_CHOICES: Record<Font, { nazwa: string; family: string; big: number; small: number }> = {
+  montserrat: { nazwa: "Nowoczesna", family: montserrat.style.fontFamily, big: 800, small: 600 },
+  playfair: { nazwa: "Elegancka", family: playfairUp.style.fontFamily, big: 700, small: 500 },
+  oswald: { nazwa: "Wąska", family: oswald.style.fontFamily, big: 700, small: 500 },
+  lora: { nazwa: "Klasyczna", family: lora.style.fontFamily, big: 700, small: 500 },
+};
 
 export type Look = "dragonwood" | "azzura";
 
@@ -33,16 +44,48 @@ const TECH: Record<Color, TechColors> = {
 };
 export const paletteOf = (look: Look): Record<Color, Palette> => (look === "dragonwood" ? WOOD : TECH);
 
-/** Styl jak na profilach firmy: Dragonwood spokojnie i kursywą, Azzura Group jak strona azzuragroup.com. Kolory i wielkość napisów wybiera osoba. */
-export function reelStyle(look: Look, { kolor = "firmowe", drobne }: Pick<Reel, "kolor" | "drobne"> = {}): ReelStyle {
+/** Trzy warstwy, które można pokolorować po swojemu, z kolorami z wybranego zestawu. */
+export function layerColors(look: Look, { kolor = "firmowe", barwy }: Pick<Reel, "kolor" | "barwy">) {
+  const base = look === "dragonwood" ? { tlo: WOOD[kolor].bg, akcent: WOOD[kolor].ink } : { tlo: TECH[kolor].night, akcent: TECH[kolor].accent };
+  return { tlo: barwy?.tlo ?? base.tlo, akcent: barwy?.akcent ?? base.akcent, napis: barwy?.napis ?? "#ffffff" };
+}
+
+const readable = (bg: string) => (isLight(bg) ? "#1a1a1a" : "#ffffff");
+
+/** Styl jak na profilach firmy: Dragonwood spokojnie i kursywą, Azzura Group jak strona azzuragroup.com. Kolory, krój i wielkość napisów może zmienić osoba. */
+export function reelStyle(look: Look, { kolor = "firmowe", barwy = {}, kroj, drobne }: Pick<Reel, "kolor" | "barwy" | "kroj" | "drobne"> = {}): ReelStyle {
   const scale = drobne ? 0.75 : 1;
+  const { tlo, akcent, napis } = barwy;
+  const own = kroj && FONT_CHOICES[kroj];
+  const chosen = own && { big: `${own.big} SIZE ${own.family}`, small: `${own.small} SIZE ${own.family}` };
   if (look === "dragonwood") {
-    const { bg, paper, ink } = WOOD[kolor];
-    return { big: `600 SIZE ${montserrat.style.fontFamily}`, small: `italic 400 SIZE ${playfair.style.fontFamily}`, upper: true, smallColor: ink, spacing: "5px", bg, paper, ink, scale };
+    const set = WOOD[kolor];
+    const bg = tlo ?? set.bg;
+    const paper = tlo ?? set.paper;
+    const ink = akcent ?? set.ink;
+    const dark = napis ?? (tlo ? readable(tlo) : "#ffffff");
+    const light = napis ?? (tlo ? readable(tlo) : set.bg);
+    const text = { photo: napis ?? "#ffffff", dark, light, accent: light, muted: light, soft: napis ?? akcent ?? (tlo ? readable(tlo) : set.ink) };
+    const fonts = chosen || { big: `600 SIZE ${montserrat.style.fontFamily}`, small: `italic 400 SIZE ${playfair.style.fontFamily}` };
+    return { ...fonts, upper: true, smallColor: napis ?? ink, spacing: "5px", bg, paper, ink, scale, text };
   }
-  const { accent, night, nightTop, light } = TECH[kolor];
+  const set = TECH[kolor];
+  const accent = akcent ?? set.accent;
+  const night = tlo ?? set.night;
+  const nightTop = tlo ?? set.nightTop;
+  const light = tlo ?? set.light;
+  const onAccent = napis ?? (akcent ? readable(akcent) : "#ffffff");
+  const text = {
+    photo: napis ?? "#ffffff",
+    dark: napis ?? (tlo ? readable(tlo) : "#ffffff"),
+    light: napis ?? (tlo ? readable(tlo) : set.night),
+    accent: onAccent,
+    muted: napis ?? (tlo ? readable(tlo) : "#52525b"),
+    soft: napis ?? (tlo ? readable(tlo) : "#e4e4e7"),
+  };
   const manrope = getComputedStyle(document.body).getPropertyValue("--font-manrope") || "sans-serif";
-  return { big: `800 SIZE ${manrope}`, small: `700 SIZE ${manrope}`, upper: false, smallColor: "#fff", spacing: "-1px", box: accent, bg: night, paper: light, ink: "#fff", tech: { accent, night, nightTop, light }, scale };
+  const fonts = chosen || { big: `800 SIZE ${manrope}`, small: `700 SIZE ${manrope}` };
+  return { ...fonts, upper: false, smallColor: onAccent, spacing: "-1px", box: accent, bg: night, paper: light, ink: "#fff", tech: { accent, night, nightTop, light }, scale, text };
 }
 
 /** Wczytuje kroje z polskimi literami, zanim cokolwiek narysujemy. */

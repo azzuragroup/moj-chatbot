@@ -1,11 +1,12 @@
 "use client";
 
 import { useEffect, useRef, type RefObject } from "react";
-import { COLORS, reelLength, STYLES, TEMPOS, withLength, withStyle, withTempo, type Format, type Reel, type StyleId, type Tempo } from "@/lib/contentPlanCore";
+import { COLORS, FONTS, reelLength, STYLES, TEMPOS, withLength, withStyle, withTempo, type Format, type OwnColors, type Reel, type StyleId, type Tempo } from "@/lib/contentPlanCore";
 import { drawReel, REEL_H, REEL_W, type ReelAsset } from "@/lib/reelDraw";
 import { drawSlide, SLIDE_H, SLIDE_W } from "@/lib/slideDraw";
-import { firstMoment, paletteOf, reelStyle, type Look } from "./reelStyle";
+import { firstMoment, FONT_CHOICES, layerColors, paletteOf, reelStyle, type Look } from "./reelStyle";
 
+const LAYERS: [keyof OwnColors, string][] = [["tlo", "Tło"], ["akcent", "Wyróżnienie"], ["napis", "Napisy"]];
 const TEMPO_LABEL: Record<Tempo, string> = { spokojne: "Spokojne", zwykle: "Zwykłe", dynamiczne: "Dynamiczne" };
 
 /** Czy rolka ma ten styl. Długość scen i miejsce napisów można potem zmienić po swojemu. */
@@ -32,6 +33,7 @@ export default function ReelCreator({ reel, format, look, assets, fresh, disable
   const styles = STYLES.filter((x) => isReel || x.id !== "dynamiczna");
   const colors = paletteOf(look);
   const total = reelLength(reel.sceny);
+  const layers = layerColors(look, reel);
 
   // Miniatury rysuje ta sama funkcja co film. Chwila przerwy, żeby nie rysować ich po każdej literze.
   useEffect(() => {
@@ -61,7 +63,7 @@ export default function ReelCreator({ reel, format, look, assets, fresh, disable
   return (
     <section className="reel-box" aria-label="Kreator wyglądu">
       <h4>Kreator wyglądu</h4>
-      <p className="note">Wybierz styl. Zdjęcia, napisy i opis zostają, zmienia się ich wygląd.</p>
+      <p className="note">Wybierz styl albo ustaw własne kolory i czcionkę. Zdjęcia, napisy i opis zostają.</p>
       <div ref={box} className="reel-styles">
         {styles.map((x) => (
           <button key={x.id} type="button" className="button-secondary" aria-pressed={has(reel, x.id)} disabled={disabled} onClick={() => onStyle(withStyle(reel, x.id), x.nazwa)}>
@@ -73,9 +75,31 @@ export default function ReelCreator({ reel, format, look, assets, fresh, disable
       <div className="reel-row" role="group" aria-label="Kolory">
         <strong>Kolory</strong>
         {COLORS.map((key) => (
-          <button key={key} type="button" className="button-secondary inline-btn reel-color" aria-pressed={(reel.kolor ?? "firmowe") === key} disabled={disabled} onClick={() => onChange({ kolor: key })}>
+          <button key={key} type="button" className="button-secondary inline-btn reel-color" aria-pressed={!reel.barwy && (reel.kolor ?? "firmowe") === key} disabled={disabled} onClick={() => onChange({ kolor: key, barwy: undefined })}>
             <span aria-hidden="true" style={{ background: `linear-gradient(135deg, ${colors[key].probka[0]} 50%, ${colors[key].probka[1]} 50%)` }} />
             {colors[key].nazwa}
+          </button>
+        ))}
+      </div>
+      <div className="reel-row" role="group" aria-label="Własne kolory">
+        <strong>Własne kolory</strong>
+        {LAYERS.map(([key, label]) => (
+          <label key={key} className="reel-picker">
+            <input type="color" value={layers[key]} disabled={disabled} onChange={(e) => onChange({ barwy: { ...reel.barwy, [key]: e.target.value } })} />
+            {label}
+          </label>
+        ))}
+        {reel.barwy && (
+          <button type="button" className="button-secondary inline-btn" disabled={disabled} onClick={() => onChange({ barwy: undefined })}>
+            Przywróć
+          </button>
+        )}
+      </div>
+      <div className="reel-row" role="group" aria-label="Czcionka">
+        <strong>Czcionka</strong>
+        {[undefined, ...FONTS].map((key) => (
+          <button key={key ?? "firmowa"} type="button" className="button-secondary inline-btn" aria-pressed={reel.kroj === key} disabled={disabled} style={key && { fontFamily: FONT_CHOICES[key].family }} onClick={() => onChange({ kroj: key })}>
+            {key ? FONT_CHOICES[key].nazwa : "Firmowa"}
           </button>
         ))}
       </div>

@@ -70,8 +70,17 @@ export const COLORS = ["firmowe", "lagodne", "glebokie", "stonowane"] as const;
 export const TEMPOS = ["spokojne", "zwykle", "dynamiczne"] as const;
 export type Color = (typeof COLORS)[number];
 export type Tempo = (typeof TEMPOS)[number];
+/** Kroje do wyboru w kreatorze. Brak = krój firmowy. */
+export const FONTS = ["montserrat", "playfair", "oswald", "lora"] as const;
+export type Font = (typeof FONTS)[number];
+const hexColor = z.string().regex(/^#[0-9a-f]{6}$/i, "zły kolor");
+/** Kolory wybrane z palety. Czego brakuje, to bierze się z zestawu `kolor`. */
+const ownColors = z.object({ tlo: hexColor.optional(), akcent: hexColor.optional(), napis: hexColor.optional() });
+export type OwnColors = z.infer<typeof ownColors>;
 const reelSchema = z.object({
   kolor: z.enum(COLORS).optional(),
+  barwy: ownColors.optional(),
+  kroj: z.enum(FONTS).optional(),
   tempo: z.enum(TEMPOS).optional(),
   /** Mniejsze napisy na obrazie. */
   drobne: z.boolean().optional(),
@@ -596,7 +605,7 @@ export function withStyle(reel: Reel, id: StyleId): Reel {
     const pool: Effect[] = style.efekty.filter((e) => fits.includes(e));
     return { ...s, efekt: pool.length ? pool[next++ % pool.length] : fits[0] };
   });
-  return { ...reel, kolor: style.kolor, tempo: style.tempo, drobne: style.drobne, napisy: style.napisy, sceny };
+  return { ...reel, barwy: undefined, kolor: style.kolor, tempo: style.tempo, drobne: style.drobne, napisy: style.napisy, sceny };
 }
 
 /** Rolka na start: zapisana w planie albo ze zdjęć i filmów posta, z tytułem na pierwszym zdjęciu. */

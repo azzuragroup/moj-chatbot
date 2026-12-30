@@ -8,7 +8,10 @@ export const REEL_W = 1080;
 export const REEL_H = 1920;
 const FADE = 0.4;
 
-export type ReelStyle = { big: string; small: string; upper: boolean; smallColor: string; spacing: string; /** Tło plakatu i ramki oraz jasne tło pod literami ze zdjęcia. */ bg: string; paper: string; ink: string; /** Wygląd strony azzuragroup.com: grafit, biel, niebieski i logo. */ tech?: { accent: string; night: string; nightTop: string; light: string }; /** Mnożnik wielkości dużych napisów. */ scale?: number; /** Kolor ramki pod małym napisem (styl Azzura Group). */ box?: string };
+export type ReelStyle = { big: string; small: string; upper: boolean; smallColor: string; spacing: string; /** Tło plakatu i ramki oraz jasne tło pod literami ze zdjęcia. */ bg: string; paper: string; ink: string; /** Wygląd strony azzuragroup.com: grafit, biel, niebieski i logo. */ tech?: { accent: string; night: string; nightTop: string; light: string }; /** Mnożnik wielkości dużych napisów. */ scale?: number; /** Kolor ramki pod małym napisem (styl Azzura Group). */ box?: string; /** Kolory napisów w zależności od tego, na czym stoją. */ text: { photo: string; dark: string; light: string; accent: string; muted: string; soft: string } };
+
+/** Czy kolor #rrggbb jest jasny, czyli potrzebuje ciemnych napisów. */
+export const isLight = (hex: string) => [1, 3, 5].reduce((sum, i, n) => sum + parseInt(hex.slice(i, i + 2), 16) * [0.299, 0.587, 0.114][n], 0) > 160;
 export type ReelAsset = HTMLImageElement | HTMLVideoElement;
 
 export const sizeOf = (a: ReelAsset) =>
@@ -69,10 +72,21 @@ export async function loadLogo() {
   await logo.decode().catch(() => undefined);
 }
 
-export function drawLogo(ctx: CanvasRenderingContext2D, x: number, y: number, h: number) {
-  if (logo?.naturalWidth) ctx.drawImage(logo, x, y, (h * logo.naturalWidth) / logo.naturalHeight, h);
+/** Logo jest białe, więc na jasnym tle (`under`) dostaje ciemne pole. */
+export function drawLogo(ctx: CanvasRenderingContext2D, x: number, y: number, h: number, under?: string) {
+  if (!logo?.naturalWidth) return;
+  const w = (h * logo.naturalWidth) / logo.naturalHeight;
+  if (under && isLight(under)) {
+    ctx.save();
+    ctx.fillStyle = "#1a1a1a";
+    ctx.beginPath();
+    ctx.roundRect(x - 18, y - 12, w + 36, h + 24, 12);
+    ctx.fill();
+    ctx.restore();
+  }
+  ctx.drawImage(logo, x, y, w, h);
 }
-const brand = (ctx: CanvasRenderingContext2D) => drawLogo(ctx, 70, 110, 150);
+const brand = (ctx: CanvasRenderingContext2D, under?: string) => drawLogo(ctx, 70, 110, 150, under);
 
 function dark(ctx: CanvasRenderingContext2D, tech: Tech) {
   const g = ctx.createLinearGradient(0, 0, 0, REEL_H);
@@ -194,7 +208,7 @@ export function headline(ctx: CanvasRenderingContext2D, text: string, x: number,
           ctx.roundRect(-w / 2 - 22, -size * 0.55, w + 44, size * 1.1, 10);
           ctx.fill();
         }
-        ctx.fillStyle = mark ? "#fff" : color;
+        ctx.fillStyle = mark ? style.text.accent : color;
         ctx.fillText(count ? countUp(word, (local - 0.2) / 0.9) : word, -w / 2, size * 0.35);
         ctx.restore();
         cx += w + (mark ? 32 + lead : 0);
@@ -223,7 +237,7 @@ export function subline(ctx: CanvasRenderingContext2D, text: string, x: number, 
     ctx.beginPath();
     ctx.roundRect(-w / 2, -(lines.length * 68 + 56) / 2, w, lines.length * 68 + 56, 10);
     ctx.fill();
-    ctx.fillStyle = "#fff";
+    ctx.fillStyle = style.text.accent;
     ctx.textAlign = "center";
     lines.forEach((l, i) => ctx.fillText(l, 0, -(lines.length * 68) / 2 + 52 + i * 68));
   } else {
@@ -284,9 +298,9 @@ function techPoster(ctx: CanvasRenderingContext2D, s: Scene, a: ReelAsset, local
     ctx.fillStyle = tech.accent;
     ctx.fillRect(0, 0, REEL_W, REEL_H * (1 - ease((local - 0.8) / 0.35)));
   }
-  brand(ctx);
-  const y = headline(ctx, s.duzy, 70, 320, REEL_W - 140, 190, s.maly.length > 34 || place.last ? 2 : 3, "#fff", blue && local < 0.95 ? { ...tech, accent: tech.night } : tech, style, local, true);
-  subline(ctx, s.maly, 70, y + 8, "#e4e4e7", tech, style, local, place.last);
+  brand(ctx, tech.night);
+  const y = headline(ctx, s.duzy, 70, 320, REEL_W - 140, 190, s.maly.length > 34 || place.last ? 2 : 3, style.text.dark, blue && local < 0.95 ? { ...tech, accent: tech.night } : tech, style, local, true);
+  subline(ctx, s.maly, 70, y + 8, style.text.soft, tech, style, local, place.last);
 }
 
 /** Karta produktu ze strony: jasne tło, niebieska etykieta, biała karta ze zdjęciem. */
@@ -295,9 +309,9 @@ function techCard(ctx: CanvasRenderingContext2D, s: Scene, a: ReelAsset, local: 
   ctx.fillRect(0, 0, REEL_W, REEL_H);
   ctx.fillStyle = tech.night;
   ctx.fillRect(0, 0, REEL_W, 290);
-  brand(ctx);
-  const y = headline(ctx, s.duzy, 70, 360, REEL_W - 140, 150, 2, tech.night, tech, style, local, false);
-  const from = subline(ctx, s.maly, 70, y, "#52525b", tech, style, local, place.last) + 40;
+  brand(ctx, tech.night);
+  const y = headline(ctx, s.duzy, 70, 360, REEL_W - 140, 150, 2, style.text.light, tech, style, local, false);
+  const from = subline(ctx, s.maly, 70, y, style.text.muted, tech, style, local, place.last) + 40;
   const t = ease(local / 0.5);
   const x = 60;
   const bw = REEL_W - 120;
@@ -350,7 +364,7 @@ function techCaptions(ctx: CanvasRenderingContext2D, s: Scene, where: Reel["napi
     ctx.clip();
     ctx.fillStyle = tech.night;
     ctx.fillRect(60, y, w + 60, lh + 1);
-    ctx.fillStyle = "#fff";
+    ctx.fillStyle = style.text.dark;
     ctx.fillText(l, 90, y + big.size * 0.98);
     ctx.restore();
     y += lh;
@@ -366,7 +380,7 @@ function techCaptions(ctx: CanvasRenderingContext2D, s: Scene, where: Reel["napi
     ctx.clip();
     ctx.fillStyle = tech.accent;
     ctx.fillRect(60, y, w + 60, 93);
-    ctx.fillStyle = "#fff";
+    ctx.fillStyle = style.text.accent;
     ctx.fillText(l, 90, y + 65);
     ctx.restore();
     y += 92;
@@ -397,7 +411,7 @@ function poster(ctx: CanvasRenderingContext2D, s: Scene, a: ReelAsset, local: nu
   ctx.restore();
   const lh = big.size * 1.08;
   let y = 890 - under.length * 76 - (under.length ? 24 : 0) - big.lines.length * lh;
-  ctx.fillStyle = "#fff";
+  ctx.fillStyle = style.text.dark;
   for (const [i, line] of big.lines.entries()) {
     const t = ease((local - 0.15 - i * 0.12) / 0.5);
     ctx.save();
@@ -410,7 +424,7 @@ function poster(ctx: CanvasRenderingContext2D, s: Scene, a: ReelAsset, local: nu
     y += lh;
   }
   ctx.font = small;
-  ctx.fillStyle = style.ink;
+  ctx.fillStyle = style.text.soft;
   ctx.globalAlpha = clamp((local - 0.5) / 0.4);
   under.forEach((l, i) => ctx.fillText(l, 80, y + 24 + 56 + i * 76));
   ctx.globalAlpha = 1;
@@ -441,7 +455,7 @@ function letters(ctx: CanvasRenderingContext2D, s: Scene, a: ReelAsset, local: n
   if (style.tech) {
     dark(ctx, style.tech);
     house(ctx, 1000, 150, 1, 0.5 + local * 0.15, 0.13);
-    brand(ctx);
+    brand(ctx, style.tech.night);
   }
   else {
     ctx.fillStyle = style.paper;
@@ -451,7 +465,7 @@ function letters(ctx: CanvasRenderingContext2D, s: Scene, a: ReelAsset, local: n
   ctx.textAlign = "center";
   ctx.letterSpacing = "0px";
   ctx.font = style.small.replace("SIZE", "64px");
-  ctx.fillStyle = style.tech ? "#fff" : style.bg;
+  ctx.fillStyle = style.tech ? style.text.dark : style.text.light;
   ctx.globalAlpha = clamp((local - 0.5) / 0.4);
   wrap(ctx, s.maly, REEL_W - 160).forEach((l, i) => ctx.fillText(l, REEL_W / 2, from + rows * step + 100 + i * 80));
   ctx.globalAlpha = 1;
@@ -465,7 +479,7 @@ function framed(ctx: CanvasRenderingContext2D, s: Scene, a: ReelAsset, local: nu
   ctx.letterSpacing = "0px";
   const big = fit(ctx, upper(s.duzy, style), style.big, REEL_W - 160, 2, 150 * (style.scale ?? 1));
   const lh = big.size * 1.1;
-  ctx.fillStyle = style.bg;
+  ctx.fillStyle = style.text.light;
   ctx.globalAlpha = clamp(local / 0.4);
   big.lines.forEach((l, i) => ctx.fillText(l, REEL_W / 2, 270 + big.size * 0.84 + i * lh));
   ctx.font = style.small.replace("SIZE", "56px");
@@ -551,7 +565,7 @@ function captions(ctx: CanvasRenderingContext2D, s: Scene, where: Reel["napisy"]
   ctx.fillStyle = shade;
   ctx.fillRect(0, from, REEL_W, to - from);
 
-  ctx.fillStyle = "#fff";
+  ctx.fillStyle = style.text.photo;
   ctx.font = bigFont;
   ctx.letterSpacing = style.spacing;
   bigLines.forEach((l, i) => ctx.fillText(l, REEL_W / 2, top + size * 0.86 + i * size * 1.16));
@@ -567,7 +581,7 @@ function captions(ctx: CanvasRenderingContext2D, s: Scene, where: Reel["napisy"]
       ctx.roundRect((REEL_W - w) / 2, y, w, 90, 16);
       ctx.fill();
       ctx.fillStyle = style.smallColor;
-    }
+    } else ctx.fillStyle = style.smallColor;
     ctx.fillText(l, REEL_W / 2, y + (style.box ? 65 : 54));
   });
   ctx.restore();
